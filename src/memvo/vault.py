@@ -204,6 +204,8 @@ class Vault:
     def __init__(self, path: Path | str, *, create: bool = False):
         self.path = Path(path)
         if not create and not self.path.exists():
+            if self.path.with_name(self.path.name + ".mvx").exists():
+                raise VaultError(f"the vault at {self.path} is locked; run `memvo unlock` first")
             raise VaultError(f"no vault at {self.path}; run `memvo init` first")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.path)
