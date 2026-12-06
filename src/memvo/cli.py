@@ -8,6 +8,7 @@ from pathlib import Path
 from . import __version__
 from .audit import audit
 from .money import AmountError, parse_amount, to_scaled
+from .pq.box import CryptoUnavailable
 from .reconcile import reconcile
 from .vault import Vault, VaultError, default_vault_path
 
@@ -231,6 +232,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("stats", parents=[common], help="vault summary").set_defaults(fn=cmd_stats)
     sub.add_parser("mcp", parents=[common], help="run the read-only MCP server on stdio").set_defaults(fn=cmd_mcp)
 
+    from .cli_pq import add_parsers
+
+    add_parsers(sub, common)
+
     s = sub.add_parser("demo", help="guided run on made-up statements, in a throwaway folder")
     s.add_argument("--keep", metavar="DIR", help="write the demo files and vault to DIR and keep them")
     s.set_defaults(fn=cmd_demo)
@@ -241,7 +246,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.fn(args)
-    except (VaultError, ValueError, FileNotFoundError, UnicodeDecodeError) as exc:
+    except (VaultError, CryptoUnavailable, ValueError, FileNotFoundError, UnicodeDecodeError) as exc:
         print(f"memvo: {exc}", file=sys.stderr)
         return 1
 

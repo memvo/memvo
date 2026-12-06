@@ -13,11 +13,12 @@ your money and get the exact line each answer came from.
 
 Memvo keeps every transaction verbatim, next to the SHA-256 of the file it
 was read from. It never summarises, categorises with a model, or sends data
-anywhere. Your vault is one SQLite file on your machine.
+anywhere. Your vault is one SQLite file on your machine. You can sign it with
+SLH-DSA and encrypt it with ML-KEM-768, both post-quantum standards.
 
 > **Status: pre-alpha.** The output below is from `tests/fixtures/checking.csv`. CSV, OFX/QFX and
-> text-based PDF import, search, audit and reconcile work and are tested, and agents can read the
-> vault over MCP. On-chain wallet import is not built yet. See [Status](#status).
+> text-based PDF import, search, audit and reconcile work and are tested, agents can read the
+> vault over MCP, and vaults can be sealed and encrypted with post-quantum algorithms. On-chain wallet import is not built yet. See [Status](#status).
 
 ## Why
 
@@ -93,7 +94,7 @@ publishing, and each file carries a signed provenance attestation that names
 this repository and workflow:
 
 ```bash
-curl -s https://pypi.org/integrity/memvo/0.2.0a1/memvo-0.2.0a1-py3-none-any.whl/provenance
+curl -s https://pypi.org/integrity/memvo/0.2.1a1/memvo-0.2.1a1-py3-none-any.whl/provenance
 ```
 
 ## Use
@@ -182,6 +183,68 @@ run in a cron job or CI.
   wallet. `--expect statement` takes that figure from the newest imported
   OFX ledger balance or PDF closing balance.
 
+## Seals and encryption (post-quantum)
+
+Memvo can sign the state of a vault and encrypt it, with algorithms chosen to
+hold up against a future quantum computer. Checking a seal needs nothing but
+Python. Signing and encryption need one extra package:
+
+```bash
+pip install 'memvo[pq]'     # adds cryptography>=47 (OpenSSL's ML-KEM, X25519, AES-GCM)
+memvo keys new              # asks for a passphrase that protects the secret key
+```
+
+| Job | Algorithm | Standard |
+|---|---|---|
+| Sign a seal | SLH-DSA-SHAKE-128s | FIPS 205 |
+| Encrypt a vault or backup | ML-KEM-768 and X25519, then AES-256-GCM | FIPS 203, RFC 7748, SP 800-38D |
+| Protect the secret key | scrypt, then AES-256-GCM | RFC 7914 |
+| Link entries to a seal | SHA-256 Merkle tree | RFC 9162 layout |
+
+### Seal and prove
+
+```bash
+memvo seal                                  # Merkle root of every entry, signed
+memvo verify ~/.memvo/seals/seal-….json --against-vault
+memvo prove e_87f7eaf199f9cde5 -o rent.proof.json
+```
+
+```text
+$ memvo verify rent.proof.json --pub memvo.pub
+OK: proof, SLH-DSA-SHAKE-128s signature valid
+  sealed 2026-12-06T08:45:55Z  6 entries  root c8545461d1a08e1b…
+  entry  e_21791a46f6caff03  2026-10-20  checking  2026-10-20,RENT OCTOBER,-1450.00,4149.81
+```
+
+A seal commits to every entry (id, account, day, amount, currency, the
+SHA-256 of its raw text and of its source file). A proof hands one entry to
+someone else, such as an accountant or a landlord, with its Merkle path and
+the seal. They learn that one row and how many entries the vault had, and
+nothing about the others. `memvo verify` checks seals and proofs without a
+key and without the extra package. Pass `--pub` with the signer's
+`memvo.pub` to check who signed it.
+
+SLH-DSA is a hash-based signature: its security rests on SHAKE256 alone. The
+implementation is in the standard library (`src/memvo/pq/slhdsa.py`) and is
+tested against NIST's ACVP vectors for all six SHAKE parameter sets. Signing
+a seal takes about two seconds; checking one takes milliseconds.
+
+### Lock, backup and restore
+
+```bash
+memvo lock                                  # vault.db -> vault.db.mvx, plain file removed
+memvo unlock                                # asks for the passphrase
+memvo backup ~/backup/vault.mvx             # encrypted copy, the vault stays open
+memvo backup for-accountant.mvx --to their-memvo.pub
+memvo restore ~/backup/vault.mvx
+```
+
+Each file gets a fresh AES-256-GCM key. That key comes from running both
+ML-KEM-768 and X25519 and hashing the two shared secrets together with
+SHA3-256, so a file stays closed unless both are broken. Locking needs only
+the public key; opening needs the passphrase. There is no reset: lose the
+passphrase and locked files stay locked.
+
 ## Agents (MCP)
 
 `memvo mcp` runs a Model Context Protocol server on stdio ([tool reference](docs/mcp.md)). Register it in any
@@ -216,6 +279,8 @@ server tells the client to cite the source line instead of estimating.
 | Guided demo (`memvo demo`) | Live |
 | Listed in the MCP Registry (`pro.memvo/memvo`) | Live |
 | PDF statement import (text-based) | Live |
+| Post-quantum seals and proofs (SLH-DSA) | Live |
+| Post-quantum encryption: lock, backup (ML-KEM-768 + X25519) | Live |
 | Wallet import from a public address | Planned |
 
 What comes next, and what will not be built: [ROADMAP.md](ROADMAP.md).
@@ -234,7 +299,8 @@ access. See [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Privacy
 
 Memvo makes no network calls. Nothing is uploaded, and there is no
-telemetry. Delete the vault file and the data is gone. The
+telemetry. Delete the vault file and the data is gone. `memvo lock` keeps it
+encrypted while you are not using it. The
 [threat model](docs/threat-model.md) lists each claim and how to check it.
 
 ## License

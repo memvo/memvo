@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+## 0.2.1a1 (2026-12-06)
+
+- SLH-DSA (FIPS 205) in the standard library (`memvo.pq.slhdsa`), all six
+  SHAKE parameter sets, tested against NIST ACVP key generation, signing and
+  verification vectors.
+- `memvo seal` signs a SHA-256 Merkle root of every entry with
+  SLH-DSA-SHAKE-128s. `memvo verify` checks a seal, optionally against the
+  current vault, with no key and no extra package.
+- `memvo prove ENTRY` writes one entry with its Merkle path and the seal, so
+  a single row can be shown to someone without the rest of the vault.
+- `memvo keys new|show`: a key pair for signing and for ML-KEM-768 + X25519
+  key exchange. The secret key is encrypted with scrypt and AES-256-GCM.
+- `memvo lock` / `unlock` encrypt the vault in place; `memvo backup` /
+  `restore` write and read encrypted copies, also to someone else's public
+  key. Files use AES-256-GCM with a key derived from both ML-KEM-768 and
+  X25519.
+- Optional extra `memvo[pq]` (`cryptography>=47`) for signing and
+  encryption. The core package still has no dependencies.
+
 ## 0.2.0a1 (2026-11-22)
 
 - PDF text layer reader (`memvo.importers.pdf_text`), standard library only:
