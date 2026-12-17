@@ -20,10 +20,9 @@ for a private key or seed phrase.
 
 ## How the order after 0.3 is chosen
 
-Once the $MEMVO coin is live on Robinhood Chain, its holders vote on which
-item from the Later list ships next. The vote runs on
-[memvo.pro/vote](https://memvo.pro/vote); until the coin is live there is
-nothing to vote on.
+Holders of the $MEMVO coin on Robinhood Chain vote on which item from the
+Later list ships next. The vote runs on
+[memvo.pro/vote](https://memvo.pro/vote). No vote is open yet.
 
 - The option with the most weight when a vote closes becomes the next
   milestone, after the one in progress.

@@ -29,6 +29,11 @@
   <a href="https://x.com/MEMVOpro">X</a>
 </p>
 
+<p align="center">
+  <strong>$MEMVO</strong> on Robinhood Chain:
+  <a href="https://robinhoodchain.blockscout.com/token/0x13d0D673D797a3e2285Cb46a251351C94BcF7F5e"><code>0x13d0D673D797a3e2285Cb46a251351C94BcF7F5e</code></a>
+</p>
+
 Import your bank statements once, then ask about your money and get the exact
 line each answer came from.
 
@@ -49,7 +54,7 @@ line each answer came from.
 > vault over MCP, and vaults can be sealed and encrypted with post-quantum algorithms.
 > The cryptography has not had an outside audit. On-chain wallet import is not built yet. See [Status](#status).
 
-**Contents:** [Why](#why) · [Install](#install) · [Use](#use) · [Vault layout](#how-the-vault-is-laid-out) · [Seals and encryption](#seals-and-encryption-post-quantum) · [Agents (MCP)](#agents-mcp) · [Status](#status) · [Development](#development) · [Privacy](#privacy)
+**Contents:** [Why](#why) · [Install](#install) · [Use](#use) · [Vault layout](#how-the-vault-is-laid-out) · [Seals and encryption](#seals-and-encryption-post-quantum) · [Agents (MCP)](#agents-mcp) · [Status](#status) · [Development](#development) · [Privacy](#privacy) · [Token](#token)
 
 ## Why
 
@@ -333,6 +338,22 @@ Memvo makes no network calls. Nothing is uploaded, and there is no
 telemetry. Delete the vault file and the data is gone. `memvo lock` keeps it
 encrypted while you are not using it. The
 [threat model](docs/threat-model.md) lists each claim and how to check it.
+
+## Token
+
+$MEMVO is the coin of Memvo, on Robinhood Chain (chain ID 4663). This is its
+only contract address, also published at
+[memvo.pro](https://memvo.pro/#token):
+
+```text
+0x13d0D673D797a3e2285Cb46a251351C94BcF7F5e
+```
+
+The software does not need the coin: Memvo is free, MIT licensed and works the
+same without it. Holders will vote on the order of the Later items in the
+[roadmap](https://github.com/memvo/memvo/blob/main/ROADMAP.md); no vote is open
+yet. The coin is not a share in a company, pays no income, and can lose all
+its value.
 
 ## License
 
