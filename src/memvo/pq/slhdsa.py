@@ -1,8 +1,11 @@
-"""SLH-DSA (FIPS 205), SHAKE parameter sets, in the standard library only.
+"""SLH-DSA (FIPS 205) in the standard library only.
 
-SLH-DSA is a stateless hash-based signature scheme. Its security rests on
-SHAKE256 alone, which is why it is used here: a seal can be checked with
+SLH-DSA is a stateless hash-based signature scheme. Its security rests on the
+hash function alone, which is why it is used here: a seal can be checked with
 nothing but Python, and no part of it relies on factoring or discrete logs.
+
+All six SHAKE parameter sets are here, and SLH-DSA-SHA2-128s. Memvo's own
+seals use SHAKE-128s. The SHA2 set is for signatures made by other software.
 
 Only the "pure" interface is exposed (no pre-hash). The internal functions are
 kept public so the NIST ACVP vectors in the tests can exercise them directly.
@@ -13,6 +16,7 @@ signer's own machine.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import os
 from dataclasses import dataclass
 
@@ -31,6 +35,10 @@ class Params:
     a: int
     k: int
     m: int
+
+    @property
+    def sha2(self) -> bool:
+        return "-SHA2-" in self.name
 
     @property
     def len(self) -> int:
@@ -54,12 +62,31 @@ PARAMS = {
         Params("SLH-DSA-SHAKE-192f", 24, 66, 22, 3, 8, 33, 42),
         Params("SLH-DSA-SHAKE-256s", 32, 64, 8, 8, 14, 22, 47),
         Params("SLH-DSA-SHAKE-256f", 32, 68, 17, 4, 9, 35, 49),
+        Params("SLH-DSA-SHA2-128s", 16, 63, 7, 9, 12, 14, 30),
     )
 }
 
 
 def _shake(data: bytes, n: int) -> bytes:
     return hashlib.shake_256(data).digest(n)
+
+
+def _mgf1(seed: bytes, n: int) -> bytes:
+    blocks = (hashlib.sha256(seed + i.to_bytes(4, "big")).digest() for i in range((n + 31) // 32))
+    return b"".join(blocks)[:n]
+
+
+def _prf_msg(p: Params, sk_prf: bytes, opt_rand: bytes, m: bytes) -> bytes:
+    if p.sha2:
+        return hmac.new(sk_prf, opt_rand + m, hashlib.sha256).digest()[:p.n]
+    return _shake(sk_prf + opt_rand + m, p.n)
+
+
+def _h_msg(p: Params, r: bytes, pk_seed: bytes, pk_root: bytes, m: bytes) -> bytes:
+    if p.sha2:
+        inner = hashlib.sha256(r + pk_seed + pk_root + m).digest()
+        return _mgf1(r + pk_seed + inner, p.m)
+    return _shake(r + pk_seed + pk_root + m, p.m)
 
 
 class _Adrs:
@@ -126,22 +153,37 @@ class _Ctx:
         self.p = p
         self.pk_seed = pk_seed
         self.sk_seed = sk_seed
+        # SHA2 pads PK.seed to one 64-byte block, so that block is hashed once.
+        self._block = hashlib.sha256(pk_seed + bytes(64 - p.n)) if p.sha2 else None
+
+    def _prefix(self, b: bytes | bytearray) -> bytes:
+        """What goes before the data: PK.seed and the address, or the 22-byte ADRSc for SHA2."""
+        if self._block is not None:
+            return bytes(b[3:4] + b[8:16] + b[19:20] + b[20:])
+        return self.pk_seed + bytes(b)
+
+    def _hash(self, data: bytes) -> bytes:
+        if self._block is None:
+            return _shake(data, self.p.n)
+        h = self._block.copy()
+        h.update(data)
+        return h.digest()[:self.p.n]
 
     def f(self, adrs: _Adrs, m: bytes) -> bytes:
-        return _shake(self.pk_seed + bytes(adrs.b) + m, self.p.n)
+        return self._hash(self._prefix(adrs.b) + m)
 
     h = f
     t = f
 
     def prf(self, adrs: _Adrs) -> bytes:
-        return _shake(self.pk_seed + bytes(adrs.b) + self.sk_seed, self.p.n)
+        return self.f(adrs, self.sk_seed)
 
     # WOTS+ -------------------------------------------------------------
 
     def _chain(self, x: bytes, i: int, s: int, adrs: _Adrs) -> bytes:
-        n, pre = self.p.n, self.pk_seed + bytes(adrs.b[:28])
+        pre = self._prefix(adrs.b[:28])
         for j in range(i, i + s):
-            x = _shake(pre + j.to_bytes(4, "big") + x, n)
+            x = self._hash(pre + j.to_bytes(4, "big") + x)
         return x
 
     def _wots_msg(self, m: bytes) -> list[int]:
@@ -347,8 +389,8 @@ def sign_internal(p: Params, m: bytes, sk: bytes, addrnd: bytes | None) -> bytes
         raise ValueError("wrong secret key length")
     sk_seed, sk_prf, pk_seed, pk_root = (sk[i * n:(i + 1) * n] for i in range(4))
     ctx = _Ctx(p, pk_seed, sk_seed)
-    r = _shake(sk_prf + (addrnd if addrnd is not None else pk_seed) + m, n)
-    md, idx_tree, idx_leaf = _split_digest(p, _shake(r + pk_seed + pk_root + m, p.m))
+    r = _prf_msg(p, sk_prf, addrnd if addrnd is not None else pk_seed, m)
+    md, idx_tree, idx_leaf = _split_digest(p, _h_msg(p, r, pk_seed, pk_root, m))
     adrs = _Adrs()
     adrs.tree(idx_tree)
     adrs.type_clear(FORS_TREE)
@@ -367,7 +409,7 @@ def verify_internal(p: Params, m: bytes, sig: bytes, pk: bytes) -> bool:
     r = sig[:n]
     fors_len = p.k * (1 + p.a) * n
     sig_fors, sig_ht = sig[n:n + fors_len], sig[n + fors_len:]
-    md, idx_tree, idx_leaf = _split_digest(p, _shake(r + pk_seed + pk_root + m, p.m))
+    md, idx_tree, idx_leaf = _split_digest(p, _h_msg(p, r, pk_seed, pk_root, m))
     adrs = _Adrs()
     adrs.tree(idx_tree)
     adrs.type_clear(FORS_TREE)

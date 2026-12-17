@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.3a1 (2026-12-17)
+
+- SLH-DSA-SHA2-128s in `memvo.pq.slhdsa`: key generation, signing and
+  verification, tested against NIST ACVP vectors. Use it from Python to check
+  signatures made by other software. Seals still use SLH-DSA-SHAKE-128s.
 
 ## 0.2.2a1 (2026-12-17)
 

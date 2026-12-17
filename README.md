@@ -114,7 +114,7 @@ publishing, and each file carries a signed provenance attestation that names
 this repository and workflow:
 
 ```bash
-curl -s https://pypi.org/integrity/memvo/0.2.2a1/memvo-0.2.2a1-py3-none-any.whl/provenance
+curl -s https://pypi.org/integrity/memvo/0.2.3a1/memvo-0.2.3a1-py3-none-any.whl/provenance
 ```
 
 ## Use
@@ -262,10 +262,20 @@ nothing about the others. `memvo verify` checks seals and proofs without a
 key and without the extra package. Pass `--pub` with the signer's
 `memvo.pub` to check who signed it.
 
-SLH-DSA is a hash-based signature: its security rests on SHAKE256 alone. The
-implementation is in the standard library (`src/memvo/pq/slhdsa.py`) and is
-tested against NIST's ACVP vectors for all six SHAKE parameter sets. Signing
-a seal takes about two seconds; checking one takes milliseconds.
+SLH-DSA is a hash-based signature: the security of a seal rests on
+SHAKE256 alone. The implementation is in the standard library
+(`src/memvo/pq/slhdsa.py`) and is tested against NIST's ACVP vectors for all
+six SHAKE parameter sets and for SLH-DSA-SHA2-128s. Signing a seal takes about
+two seconds; checking one takes milliseconds.
+
+Seals always use SHAKE-128s. SHA2-128s is in the Python module, to check
+signatures made by other software. It needs the exact bytes that were signed:
+
+```python
+from memvo.pq import slhdsa
+
+slhdsa.verify(slhdsa.PARAMS["SLH-DSA-SHA2-128s"], message, signature, public_key)
+```
 
 ### Lock, backup and restore
 
