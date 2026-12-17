@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Docs: [docs/ofxstatement.md](docs/ofxstatement.md), how to import from any
+  bank that has an ofxstatement plugin, tested with ofxstatement 0.9.4.
+
 ## 0.2.3a1 (2026-12-17)
 
 - SLH-DSA-SHA2-128s in `memvo.pq.slhdsa`: key generation, signing and
