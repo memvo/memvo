@@ -29,7 +29,7 @@ def test_slhdsa_verify_vectors(t):
         got = slhdsa.verify_internal(p, m, sig, pk)
     else:
         got = slhdsa.verify(p, m, sig, pk, H(t["context"]))
-    assert got is t["testPassed"], t["reason"]
+    assert got is t["testPassed"], t.get("reason")
 
 
 @pytest.mark.parametrize("t", VECTORS["sigGen"], ids=lambda t: f"{t['set']}-{t['interface']}-{t['tcId']}")
@@ -57,6 +57,17 @@ def test_slhdsa_round_trip_and_limits():
     with pytest.raises(ValueError):
         slhdsa.sign_internal(p, b"a", sk[:-1], None)
     assert slhdsa.PARAMS["SLH-DSA-SHAKE-128s"].sig_bytes == 7856
+
+
+def test_slhdsa_sha2_round_trip_and_set_separation():
+    p = slhdsa.PARAMS["SLH-DSA-SHA2-128s"]
+    sk, pk = slhdsa.keygen(p)
+    sig = slhdsa.sign(p, b"hello", sk, b"ctx")
+    assert len(sig) == p.sig_bytes == 7856
+    assert slhdsa.verify(p, b"hello", sig, pk, b"ctx")
+    assert not slhdsa.verify(p, b"hullo", sig, pk, b"ctx")
+    # same sizes, different hash: a signature from one set must not pass as the other
+    assert not slhdsa.verify(slhdsa.PARAMS["SLH-DSA-SHAKE-128s"], b"hello", sig, pk, b"ctx")
 
 
 # Merkle tree ----------------------------------------------------------------
