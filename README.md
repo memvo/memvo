@@ -352,10 +352,14 @@ only contract address, also published at
 ```
 
 The software does not need the coin: Memvo is free, MIT licensed and works the
-same without it. Holders will vote on the order of the Later items in the
-[roadmap](https://github.com/memvo/memvo/blob/main/ROADMAP.md); no vote is open
-yet. The coin is not a share in a company, pays no income, and can lose all
-its value.
+same without it. Holders vote on the order of the Later items in the
+[roadmap](https://github.com/memvo/memvo/blob/main/ROADMAP.md) at
+[memvo.pro/vote](https://memvo.pro/vote). The coin is not a share in a company,
+pays no income, and can lose all its value.
+
+Memvo is agent 27094 in the ERC-8004 registry on Robinhood Chain, owned by the
+wallet that launched the coin. The entry points to
+[this file](https://memvo.pro/.well-known/agent-registration.json).
 
 ## License
 
