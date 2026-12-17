@@ -1,24 +1,55 @@
-# Memvo
+<p align="center">
+  <a href="https://memvo.pro"><img src="https://raw.githubusercontent.com/memvo/memvo/main/.github/assets/banner.jpg" alt="Your bank statements, remembered." width="100%"></a>
+</p>
 
-[![ci](https://github.com/memvo/memvo/actions/workflows/ci.yml/badge.svg)](https://github.com/memvo/memvo/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/memvo)](https://pypi.org/project/memvo/)
-[![Python](https://img.shields.io/pypi/pyversions/memvo)](https://pypi.org/project/memvo/)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/memvo/memvo/badge)](https://scorecard.dev/viewer/?uri=github.com/memvo/memvo)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/memvo/memvo/main/.github/assets/avatar.png" alt="" width="96" height="96">
+</p>
 
-[memvo.pro](https://memvo.pro) · [X @MEMVOpro](https://x.com/MEMVOpro)
+<h1 align="center">Memvo</h1>
 
-Local-first financial memory. Import your statements once, then ask about
-your money and get the exact line each answer came from.
+<p align="center">
+  <strong>The first post-quantum vault for your bank statements.</strong><br>
+  It stays on your machine, word for word, and you hold the key.
+</p>
 
-Memvo keeps every transaction verbatim, next to the SHA-256 of the file it
-was read from. It never summarises, categorises with a model, or sends data
-anywhere. Your vault is one SQLite file on your machine. You can sign it with
-SLH-DSA and encrypt it with ML-KEM-768, both post-quantum standards.
+<p align="center">
+  <a href="https://github.com/memvo/memvo/actions/workflows/ci.yml"><img src="https://github.com/memvo/memvo/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
+  <a href="https://pypi.org/project/memvo/"><img src="https://img.shields.io/pypi/v/memvo" alt="PyPI version"></a>
+  <a href="https://pypi.org/project/memvo/"><img src="https://img.shields.io/pypi/pyversions/memvo" alt="Python versions"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/memvo/memvo"><img src="https://api.scorecard.dev/projects/github.com/memvo/memvo/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://github.com/memvo/memvo/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="License: MIT"></a>
+</p>
+
+<p align="center">
+  <a href="https://memvo.pro">Website</a> ·
+  <a href="https://memvo.pro/docs">Docs</a> ·
+  <a href="https://github.com/memvo/memvo/blob/main/docs/threat-model.md">Threat model</a> ·
+  <a href="https://github.com/memvo/memvo/blob/main/ROADMAP.md">Roadmap</a> ·
+  <a href="https://x.com/MEMVOpro">X</a>
+</p>
+
+Import your bank statements once, then ask about your money and get the exact
+line each answer came from.
+
+- **Word for word.** Every transaction is kept verbatim, next to the SHA-256
+  of the file it was read from. Nothing is summarised or guessed.
+- **On your machine.** The vault is one SQLite file. Memvo makes no network
+  calls.
+- **Checkable.** `memvo audit` re-reads the source files and names the one
+  that changed.
+- **Read-only for agents.** An AI agent can search the vault over MCP. It
+  cannot change it.
+- **Post-quantum.** Sign the vault with SLH-DSA and encrypt it with ML-KEM-768
+  plus X25519, when you ask for it. What "first" means, and how we checked:
+  [memvo.pro/security](https://memvo.pro/security#first).
 
 > **Status: pre-alpha.** The output below is from `tests/fixtures/checking.csv`. CSV, OFX/QFX and
 > text-based PDF import, search, audit and reconcile work and are tested, agents can read the
-> vault over MCP, and vaults can be sealed and encrypted with post-quantum algorithms. On-chain wallet import is not built yet. See [Status](#status).
+> vault over MCP, and vaults can be sealed and encrypted with post-quantum algorithms.
+> The cryptography has not had an outside audit. On-chain wallet import is not built yet. See [Status](#status).
+
+**Contents:** [Why](#why) · [Install](#install) · [Use](#use) · [Vault layout](#how-the-vault-is-laid-out) · [Seals and encryption](#seals-and-encryption-post-quantum) · [Agents (MCP)](#agents-mcp) · [Status](#status) · [Development](#development) · [Privacy](#privacy)
 
 ## Why
 
@@ -46,22 +77,6 @@ receipt
   row     sha256 6fe2f1f304317c9b9e6e96db7823ae80c72b38804c7ced445335d126a9a81ac5
   raw     2026-11-05,"STREAMLY SUBSCRIPTION, MONTHLY",-17.99,4131.82
 ```
-
-## How the vault is laid out
-
-```text
-vault ── accounts ── periods (YYYY-MM) ── entries ── receipt
-           checking     2026-10              raw line, line range,
-           savings      2026-11              file sha256, row sha256
-           broker
-```
-
-- **Entries are verbatim.** The `raw` field is the exact text from the file,
-  including quoted fields that span several lines.
-- **IDs are deterministic.** An entry id is derived from the file hash, the
-  line number and the raw text, so importing the same file twice adds
-  nothing.
-- **Amounts are exact.** Stored as integers scaled by 10,000. No floats.
 
 ## Install
 
@@ -101,7 +116,7 @@ curl -s https://pypi.org/integrity/memvo/0.2.1a1/memvo-0.2.1a1-py3-none-any.whl/
 
 ```bash
 memvo import ~/Downloads/checking.csv --account checking
-memvo import mutasi.csv --account tabungan          # ; separators, 1.234,56 amounts, debet/kredit columns
+memvo import export-eu.csv --account savings        # ; separators, 1.234,56 amounts, debit/credit columns
 memvo import export.csv --account broker --kind broker --map amount=Net
 memvo import download.qfx --account card            # OFX/QFX is recognised from the content
 memvo import november.pdf --account savings          # text-based PDF statements
@@ -182,6 +197,22 @@ run in a cron job or CI.
   `--opening`, up to `--as-of`) with a figure you read off a statement or a
   wallet. `--expect statement` takes that figure from the newest imported
   OFX ledger balance or PDF closing balance.
+
+## How the vault is laid out
+
+```text
+vault ── accounts ── periods (YYYY-MM) ── entries ── receipt
+           checking     2026-10              raw line, line range,
+           savings      2026-11              file sha256, row sha256
+           broker
+```
+
+- **Entries are verbatim.** The `raw` field is the exact text from the file,
+  including quoted fields that span several lines.
+- **IDs are deterministic.** An entry id is derived from the file hash, the
+  line number and the raw text, so importing the same file twice adds
+  nothing.
+- **Amounts are exact.** Stored as integers scaled by 10,000. No floats.
 
 ## Seals and encryption (post-quantum)
 
