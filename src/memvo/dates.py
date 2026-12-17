@@ -10,33 +10,29 @@ from __future__ import annotations
 import re
 from datetime import date, datetime, timezone
 
-_MONTHS = {
-    m: i
-    for i, names in enumerate(
-        [
-            ("jan", "january", "januari"),
-            ("feb", "february", "februari"),
-            ("mar", "march", "maret"),
-            ("apr", "april"),
-            ("may", "mei"),
-            ("jun", "june", "juni"),
-            ("jul", "july", "juli"),
-            ("aug", "august", "agu", "agustus"),
-            ("sep", "sept", "september"),
-            ("oct", "october", "okt", "oktober"),
-            ("nov", "november", "nop", "nopember"),
-            ("dec", "december", "des", "desember"),
-        ],
-        start=1,
-    )
-    for m in names
-}
+# English, Dutch, French, German, Indonesian, Italian, Portuguese and Spanish,
+# full and abbreviated. Accented names are listed both ways.
+_MONTH_NAMES = (
+    "jan january januari januar janeiro janv janvier gen gennaio ene enero",
+    "feb february februari februar fev fevereiro fevrier fév février févr fevr febbraio febrero",
+    "mar march maret maart mrt märz maerz marz mrz mär mars marzo março marco",
+    "apr april avr avril aprile abr abril",
+    "may mei mai maio mag maggio mayo",
+    "jun june juni juin junho giu giugno junio",
+    "jul july juli juil juillet julho lug luglio julio",
+    "aug august agu agustus augustus août aout ago agosto",
+    "sep sept september septembre set setembro settembre septiembre setiembre",
+    "oct october okt oktober octobre out outubro ott ottobre octubre",
+    "nov november nop nopember novembre novembro noviembre",
+    "dec december des desember dez dezember décembre decembre déc dezembro dic dicembre diciembre",
+)
+_MONTHS = {name: i for i, names in enumerate(_MONTH_NAMES, start=1) for name in names.split()}
 
 _ISO = re.compile(r"^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?$")
 _SLASH = re.compile(r"^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2,4})(?:\s.*)?$")
 _YMD_SLASH = re.compile(r"^(\d{4})/(\d{1,2})/(\d{1,2})(?:\s.*)?$")
-_NAMED = re.compile(r"^(\d{1,2})[\s\-]+([A-Za-z]+)\.?[\s\-,]+(\d{2,4})$")
-_NAMED_US = re.compile(r"^([A-Za-z]+)\.?\s+(\d{1,2}),?\s+(\d{4})$")
+_NAMED = re.compile(r"^(\d{1,2})\.?[\s\-]+(?:de\s+)?([^\W\d_]+)\.?[\s\-,]+(?:de\s+)?(\d{2,4})$")
+_NAMED_US = re.compile(r"^([^\W\d_]+)\.?\s+(\d{1,2}),?\s+(\d{4})$")
 
 
 class DateError(ValueError):

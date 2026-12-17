@@ -33,16 +33,16 @@ def test_search_returns_receipts(vault, files):
 
 def test_search_prefix_filters_and_or_fallback(vault, files):
     vault.import_csv(files / "checking.csv", "checking")
-    vault.import_csv(files / "tabungan.csv", "tabungan")
+    vault.import_csv(files / "savings-eu.csv", "savings")
     assert len(vault.search("stream")) == 2
     assert [h.id for h in vault.search("streamly", period="2026-11")] == [vault.search("streamly", period="2026-11")[0].id]
     assert len(vault.search("streamly", since="2026-11-01", until="2026-11-30")) == 1
-    assert vault.search("kopi", account="checking") == []
-    assert len(vault.search("kopi rent")) == 2
+    assert vault.search("luna", account="checking") == []
+    assert len(vault.search("luna rent")) == 2
     assert vault.search("zzzz") == []
     latest = vault.search("", limit=2)
     assert [e.day for e in latest] == ["2026-11-05", "2026-11-03"]
-    assert vault.search("tokó")[0].account == "tabungan"
+    assert vault.search("cafe")[0].account == "savings"
 
 
 def test_accounts_periods_sources(vault, files):
@@ -80,7 +80,7 @@ def test_default_path_respects_env(tmp_path, monkeypatch):
 
 def test_audit_ok_changed_missing_and_tampered_row(vault, files):
     vault.import_csv(files / "checking.csv", "checking")
-    vault.import_csv(files / "tabungan.csv", "tabungan")
+    vault.import_csv(files / "savings-eu.csv", "savings")
     vault.import_csv(files / "broker.csv", "broker")
     assert audit(vault).ok
 
@@ -89,9 +89,9 @@ def test_audit_ok_changed_missing_and_tampered_row(vault, files):
     assert not rep.ok and [s.mismatched for s in rep.sources if s.mismatched]
 
     (files / "checking.csv").write_text("changed\n")
-    (files / "tabungan.csv").unlink()
+    (files / "savings-eu.csv").unlink()
     statuses = {Path(s.path).name: s.status for s in audit(vault).sources}
-    assert statuses == {"checking.csv": "changed", "tabungan.csv": "missing", "broker.csv": "ok"}
+    assert statuses == {"checking.csv": "changed", "savings-eu.csv": "missing", "broker.csv": "ok"}
     assert audit(vault).as_dict()["ok"] is False
 
 
@@ -105,10 +105,10 @@ def test_audit_flags_overlapping_exports(vault, files, tmp_path):
 
 def test_reconcile_running_balance_newest_and_oldest_first(vault, files):
     vault.import_csv(files / "checking.csv", "checking")
-    vault.import_csv(files / "tabungan.csv", "tabungan")
+    vault.import_csv(files / "savings-eu.csv", "savings")
     rc = reconcile(vault, "checking")
     assert rc.ok and rc.chains[0].order == "oldest-first"
-    rt = reconcile(vault, "tabungan")
+    rt = reconcile(vault, "savings")
     assert rt.ok and rt.chains[0].order == "newest-first"
 
 

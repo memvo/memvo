@@ -114,7 +114,7 @@ publishing, and each file carries a signed provenance attestation that names
 this repository and workflow:
 
 ```bash
-curl -s https://pypi.org/integrity/memvo/0.2.1a1/memvo-0.2.1a1-py3-none-any.whl/provenance
+curl -s https://pypi.org/integrity/memvo/0.2.2a1/memvo-0.2.2a1-py3-none-any.whl/provenance
 ```
 
 ## Use
@@ -142,12 +142,14 @@ Add `--json` to any command for machine-readable output.
 
 ### Import
 
-Column detection reads the header and recognises common English and
-Indonesian names (`Date`/`Tanggal`, `Amount`/`Jumlah`, `Debit`/`Debet`,
-`Credit`/`Kredit`, `Balance`/`Saldo`, …). Use `--map role=Column` when it
-guesses wrong. Separators are sniffed (`,` `;` tab `|`). Amount formats
+Column detection reads the header and recognises common names in English,
+Dutch, French, German, Indonesian, Italian, Portuguese and Spanish (`Date`,
+`Buchungstag`, `Fecha`, `Libellé`, `Importo`, …), with or without accents. Month
+names work in the same languages. Use `--map role=Column` when it guesses
+wrong. An export whose amounts have no sign and a separate direction column
+(`Af Bij`, `Soll/Haben`) is refused with a message, not read with wrong signs. Separators are sniffed (`,` `;` tab `|`). Amount formats
 handled: `1,234.56`, `1.234,56`, `1 234,56`, `(12.50)`, `12.50-`,
-`IDR 1.500.000`. Day-first versus month-first is decided once per file by
+`EUR 1.500,00`. Day-first versus month-first is decided once per file by
 looking at all its dates.
 
 Rows that cannot be parsed are listed with their line number and reason. They
@@ -163,8 +165,8 @@ as Windows-1252.
 Text-based PDF statements are read with the standard library: no PDF
 package is installed. A row is a printed line that starts with a date and
 ends with amounts. Which amount is the debit, credit or balance comes from
-the column header above it (`Debit`, `Credit`, `Amount`, `Balance`, `Mutasi`,
-`Saldo`, …), from a `DB`/`DR`/`CR` marker, or from the running balance.
+the column header above it (`Debit`, `Credit`, `Amount`, `Balance`, or their
+names in the languages above), from a `DB`/`DR`/`CR` marker, or from the running balance.
 Text-only lines under a row, such as a reference, are joined to it. Dates
 without a year (`05/11`, `05 Nov`) take it from the full dates printed
 elsewhere on the statement. The opening and closing balances are read too.

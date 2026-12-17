@@ -150,7 +150,7 @@ def test_keys_seal_verify_prove(pq, tmp_path):
     assert code == 2 and "different key" in out
 
     # the vault changes after sealing
-    pq("import", str(pq.files / "tabungan.csv"), "--account", "savings")
+    pq("import", str(pq.files / "savings-eu.csv"), "--account", "savings")
     code, out, _ = pq("verify", str(seal_path), "--against-vault")
     assert code == 2 and "vault differs" in out
     code, _, err = pq("prove", rent)
@@ -211,7 +211,7 @@ def test_lock_unlock_backup_restore(pq, tmp_path, monkeypatch):
 
     code, _, err = pq("restore", str(backup))
     assert code == 1 and "already exists" in err
-    pq("import", str(pq.files / "tabungan.csv"), "--account", "savings")
+    pq("import", str(pq.files / "savings-eu.csv"), "--account", "savings")
     code, out, _ = pq("restore", str(backup), "--force", "--json")
     assert code == 0 and json.loads(out)["entries"] == 6
 
