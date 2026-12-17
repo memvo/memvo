@@ -4,8 +4,8 @@ A row is a printed line that starts with a date and ends with one or more
 amounts. Which amount is the debit, the credit or the balance is decided,
 in this order, by:
 
-  1. the column header above it (Debit / Credit / Amount / Balance, also the
-     Indonesian names), matched by horizontal position;
+  1. the column header above it (Debit / Credit / Amount / Balance, in any
+     language names.py lists), matched by horizontal position;
   2. a DB / DR / CR marker printed next to the amount, or a minus sign;
   3. the running balance: when an unsigned amount sits next to a balance,
      the sign is the one that makes the previous balance add up.
@@ -27,11 +27,12 @@ from decimal import Decimal
 from ..dates import _MONTHS, DateError, parse_date, slash_order
 from ..money import AmountError, parse_amount
 from .csv_rows import ImportedRow
+from .names import CLOSING, COLUMNS, OPENING, fold
 from .pdf_text import Line, PageText, Word
 
 _MARKERS = {"CR": 1, "K": 1, "DR": -1, "DB": -1, "D": -1}
 _MONEY = re.compile(
-    r"^[(+\-]?(?:[A-Z]{3}|Rp\.?|[$€£¥])?[(\-]?"
+    r"^[(+\-]?(?:[A-Z]{3}|Rp\.?|R\$|[$€£¥])?[(\-]?"
     r"(?:\d{1,3}(?:[,.' ]\d{3})+(?:[.,]\d{1,2})?|\d+[.,]\d{2})"
     r"[)\-]?$"
 )
@@ -41,26 +42,26 @@ _MONTH = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _FULL_DATES = [
     re.compile(r"\d{4}-\d{1,2}-\d{1,2}"),
     re.compile(r"\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}"),
-    re.compile(rf"\d{{1,2}}[ \-](?:{_MONTH})\.?[ \-,]+\d{{4}}", re.I),
+    re.compile(rf"\d{{1,2}}\.?[ \-](?:de )?(?:{_MONTH})\.?[ \-,]+(?:de )?\d{{4}}", re.I),
     re.compile(rf"(?:{_MONTH})\.? \d{{1,2}},? \d{{4}}", re.I),
 ]
 _SHORT_DATES = [
-    re.compile(r"(\d{1,2})[/.\-](\d{1,2})"),
-    re.compile(rf"(\d{{1,2}})[ \-]({_MONTH})\.?", re.I),
+    re.compile(r"(\d{1,2})[/.\-](\d{1,2})\.?"),
+    re.compile(rf"(\d{{1,2}})\.?[ \-]({_MONTH})\.?", re.I),
     re.compile(rf"({_MONTH})\.? (\d{{1,2}})", re.I),
 ]
 
 _ROLES = {
-    "debit": ("debit", "debet", "withdrawal", "withdrawals", "paid out", "money out", "charges", "debits"),
-    "credit": ("credit", "kredit", "deposit", "deposits", "paid in", "money in", "payments", "credits"),
-    "amount": ("amount", "jumlah", "nominal", "mutasi", "transaction amount"),
-    "balance": ("balance", "saldo", "running balance"),
+    "debit": (*COLUMNS["debit"], "charges", "debits"),
+    "credit": (*COLUMNS["credit"], "payments", "credits"),
+    "amount": (*COLUMNS["amount"], "transaction amount"),
+    "balance": COLUMNS["balance"],
 }
-_DATE_HEAD = ("date", "tanggal", "tgl", "posted", "posting date", "transaction date", "trans date")
-_OPENING = ("opening balance", "balance brought forward", "brought forward", "previous balance",
-            "beginning balance", "starting balance", "saldo awal", "balance b/f")
-_CLOSING = ("closing balance", "ending balance", "new balance", "saldo akhir", "balance carried forward",
-            "carried forward", "balance c/f")
+# ordinary English words that are too common in running text to mark a column
+_NOT_IN_PDF = {"in", "out", "value", "total", "time", "name"}
+# Month names that are also English words: "2 OUT OF NETWORK FEES" is not a date.
+_ENGLISH_WORDS = {"set", "out", "mag", "mars", "ago"}
+_NOT_ENGLISH = {"fecha", "saldo", "solde", "valor", "importe", "importo", "montant", "montante"}
 
 
 @dataclass
@@ -116,7 +117,9 @@ def _money(words: list[Word]) -> tuple[list[_Money], int]:
 
 
 def _header(line: Line) -> list[tuple[str, float, float]] | None:
-    words = [(w.text.lower().strip(":"), w.x0, w.x1) for w in line.words]
+    if _date_at_start(" ".join(w.text for w in line.words))[0]:
+        return None  # a row whose description happens to hold column names
+    words = [(fold(w.text).strip(":"), w.x0, w.x1) for w in line.words]
     cols: list[tuple[str, float, float]] = []
     has_date = False
     k = 0
@@ -126,7 +129,9 @@ def _header(line: Line) -> list[tuple[str, float, float]] | None:
             if k + n > len(words):
                 continue
             phrase = " ".join(t for t, _, _ in words[k : k + n])
-            if phrase in _DATE_HEAD:
+            if phrase in _NOT_IN_PDF or (phrase == "data" and k > 0):
+                continue
+            if phrase in COLUMNS["date"]:
                 has_date, matched = True, True
             for role, names in _ROLES.items():
                 if phrase in names:
@@ -153,7 +158,7 @@ def _assign(items: list[_Money], cols: list[tuple[str, float, float]]) -> dict[s
     return out
 
 
-def _date_at_start(text: str):
+def _date_at_start(text: str, foreign: bool = True):
     for rx in _FULL_DATES:
         m = rx.match(text)
         if m and (m.end() == len(text) or text[m.end()] == " "):
@@ -161,6 +166,8 @@ def _date_at_start(text: str):
     for rx in _SHORT_DATES:
         m = rx.match(text)
         if m and (m.end() == len(text) or text[m.end()] == " "):
+            if not foreign and _ENGLISH_WORDS & {g.lower() for g in m.groups()}:
+                continue
             return m.group(0), False
     return None, False
 
@@ -189,7 +196,7 @@ def _short_date(token: str, order: str, latest: date) -> date:
 
 
 def _phrase(text: str, phrases: tuple[str, ...]) -> bool:
-    low = " ".join(text.lower().split())
+    low = fold(text)
     return any(p in low for p in phrases)
 
 
@@ -197,13 +204,14 @@ def read_pdf_pages(pages: list[PageText]) -> PdfResult:
     lines = [ln for p in pages for ln in p.lines]
     skipped: list[tuple[str, str]] = [(f"page {p.number}", p.error) for p in pages if p.error]
 
+    foreign = any(fold(w.text).strip(":") in _NOT_ENGLISH for ln in lines for w in ln.words)
     tokens: list[str] = []
     full: list[str] = []
     for ln in lines:
         plain = " ".join(w.text for w in ln.words)
         for rx in _FULL_DATES:
             full += rx.findall(plain)
-        tok, _ = _date_at_start(plain)
+        tok, _ = _date_at_start(plain, foreign)
         if tok:
             tokens.append(tok)
     order = slash_order([t if t.count("/") + t.count(".") + t.count("-") >= 2 else t + "/2000" for t in tokens + full])
@@ -238,16 +246,16 @@ def read_pdf_pages(pages: list[PageText]) -> PdfResult:
             cols = head
             continue
         items, start = _money(ln.words)
-        if items and (_phrase(plain, _OPENING) or _phrase(plain, _CLOSING)):
+        if items and (_phrase(plain, OPENING) or _phrase(plain, CLOSING)):
             flush()
             bal = items[-1].value
-            if _phrase(plain, _OPENING):
+            if _phrase(plain, OPENING):
                 opening = opening if opening is not None else bal
                 prev_balance = bal
             else:
                 ledger = bal
             continue
-        token, has_year = _date_at_start(plain)
+        token, has_year = _date_at_start(plain, foreign)
         if token is None:
             if (
                 current is not None and not items and current["page"] == ln.page

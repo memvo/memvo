@@ -19,10 +19,10 @@ def test_reads_rows_with_verbatim_raw(files):
 
 
 def test_semicolon_debit_credit_day_first(files):
-    res = read_csv((files / "tabungan.csv").read_text())
-    assert [r.amount for r in res.rows] == [Decimal("-45000.00"), Decimal("2000000.00")]
+    res = read_csv((files / "savings-eu.csv").read_text(encoding="utf-8"))
+    assert [r.amount for r in res.rows] == [Decimal("-45.00"), Decimal("2000.00")]
     assert res.rows[0].when == date(2026, 11, 3)
-    assert res.rows[0].description == "TRSF E-BANKING KE TOKO KOPI"
+    assert res.rows[0].description == "CAFÉ LUNA KARTE 4421"
 
 
 def test_multiline_record_keeps_line_range(files):

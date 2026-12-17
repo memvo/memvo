@@ -16,23 +16,7 @@ from decimal import Decimal
 
 from ..dates import DateError, parse_date, slash_order
 from ..money import AmountError, parse_amount
-
-_ALIASES: dict[str, tuple[str, ...]] = {
-    "date": (
-        "date", "posted", "posting date", "transaction date", "trans date", "booking date",
-        "value date", "tanggal", "tgl", "time", "timestamp", "datetime", "completed date",
-    ),
-    "amount": ("amount", "jumlah", "nominal", "value", "net amount", "total", "mutasi"),
-    "debit": ("debit", "withdrawal", "withdrawals", "paid out", "money out", "out", "debet"),
-    "credit": ("credit", "deposit", "deposits", "paid in", "money in", "in", "kredit"),
-    "description": (
-        "description", "memo", "details", "narrative", "keterangan", "transaction",
-        "reference", "remarks", "particulars", "type",
-    ),
-    "counterparty": ("payee", "merchant", "counterparty", "name", "beneficiary", "to", "from"),
-    "currency": ("currency", "ccy", "mata uang"),
-    "balance": ("balance", "running balance", "saldo", "closing balance"),
-}
+from .names import COLUMNS, DIRECTION, fold
 
 
 @dataclass(frozen=True)
@@ -49,14 +33,14 @@ class ColumnMap:
     @classmethod
     def detect(cls, header: list[str], overrides: dict[str, str] | None = None) -> ColumnMap:
         found: dict[str, str] = {}
-        lowered = {h.strip().lower(): h for h in header}
-        for role, names in _ALIASES.items():
+        folded = {fold(h): h for h in header}
+        for role, names in COLUMNS.items():
             for name in names:
-                if name in lowered and lowered[name] not in found.values():
-                    found[role] = lowered[name]
+                if name in folded and folded[name] not in found.values():
+                    found[role] = folded[name]
                     break
         for role, col in (overrides or {}).items():
-            if role not in _ALIASES:
+            if role not in COLUMNS:
                 raise ValueError(f"unknown column role {role!r}")
             if col not in header:
                 raise ValueError(f"column {col!r} not in header {header}")
@@ -65,6 +49,12 @@ class ColumnMap:
             raise ValueError(f"no date column found in {header}; pass --map date=<column>")
         if "amount" not in found and not ({"debit", "credit"} & found.keys()):
             raise ValueError(f"no amount or debit/credit column in {header}; pass --map amount=<column>")
+        direction = next((h for f, h in folded.items() if f in DIRECTION), None)
+        if direction and "amount" in found and "amount" not in (overrides or {}):
+            raise ValueError(
+                f"column {direction!r} holds the direction of each amount, and memvo does not read it yet; "
+                "export with signed amounts, or pass --map amount=<column> if they are signed"
+            )
         return cls(**found)
 
 
@@ -117,6 +107,12 @@ def read_csv(text: str, overrides: dict[str, str] | None = None) -> CsvResult:
         dialect: type[csv.Dialect] | csv.Dialect = csv.Sniffer().sniff(sample, delimiters=",;\t|")
     except csv.Error:
         dialect = csv.excel
+    # Decimal commas can outvote the real separator ("05/11/2026;12,50;12,50").
+    # A separator missing from the header line is never the right one.
+    head = next((ln for ln in text.splitlines() if ln.strip()), "")
+    if dialect.delimiter not in head and any(d in head for d in ";\t|,"):
+        best = max(";\t|,", key=head.count)
+        dialect = type("HeaderDialect", (csv.excel,), {"delimiter": best})
 
     try:
         records = [r for r in _records(text, dialect) if any(c.strip() for c in r[3])]

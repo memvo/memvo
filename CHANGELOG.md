@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.2.2a1 (2026-12-17)
+
+- Statements in Dutch, French, German, Italian, Portuguese and Spanish: column
+  names, month names, and opening and closing balance lines, in CSV and PDF.
+  Accents are optional.
+- A CSV with unsigned amounts and a separate direction column (`Af Bij`,
+  `Soll/Haben`) is refused with a message instead of being read with wrong
+  signs.
+- CSV: files where decimal commas outnumber the separator (`05/11/2026;12,50`)
+  are split on the separator used in the header.
+- PDF: a row whose description contains column names, such as "MOBILE DATA
+  CHARGES", is no longer mistaken for a table header.
+
 ## 0.2.1a1 (2026-12-06)
 
 - SLH-DSA (FIPS 205) in the standard library (`memvo.pq.slhdsa`), all six
@@ -64,8 +77,8 @@
 
 First pre-release on PyPI. Pre-alpha: the vault schema may still change.
 
-- CSV import with header detection (English and Indonesian column names),
-  sniffed separators, day/month order decided per file, multi-line records.
+- CSV import with header detection, sniffed separators, day/month order decided
+  per file, multi-line records.
 - Vault in one SQLite file: accounts, periods, verbatim entries, source hashes.
 - `search` with full-text matching; every hit carries a receipt.
 - `audit` re-hashes sources and checks each row against the file.

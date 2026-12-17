@@ -1,7 +1,7 @@
 """Amount parsing.
 
 Exports disagree on separators: "1,234.56", "1.234,56", "1 234,56", "(12.50)",
-"-12.50", "12.50-", "IDR 1.500.000". Amounts are kept as Decimal and stored as
+"-12.50", "12.50-", "EUR 1.500,00". Amounts are kept as Decimal and stored as
 integers scaled by SCALE so that sums are exact.
 """
 
@@ -60,7 +60,7 @@ def _normalise_separators(s: str) -> str:
         mark = "." if dot >= 0 else ","
         parts = s.split(mark)
         # One mark followed by exactly three digits is a thousands group
-        # ("1.500" in an IDR export), unless the integer part is 0 ("0.500").
+        # ("1.500" in a European export), unless the integer part is 0 ("0.500").
         if len(parts) > 2 or (len(parts[-1]) == 3 and parts[0] not in ("", "0")):
             return s.replace(mark, "")
         decimal_mark = mark

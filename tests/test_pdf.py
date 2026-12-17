@@ -22,20 +22,20 @@ def test_rows_from_generated_pdf():
     a, b = r.rows
     assert (a.when.isoformat(), a.amount, a.balance, a.description) == ("2026-11-05", Decimal("-17.99"), Decimal("4131.82"), "STREAMLY SUBSCRIPTION")
     assert (b.amount, b.page, b.first_line, b.last_line) == (Decimal("2500.00"), 1, 5, 6)
-    assert b.raw == "06/11/2026   SALARY ACME (PT)   2,500.00   6,631.82\nREF 7781"
-    assert b.description == "SALARY ACME (PT) REF 7781"
+    assert b.raw == "06/11/2026   SALARY ACME (UK)   2,500.00   6,631.82\nREF 7781"
+    assert b.description == "SALARY ACME (UK) REF 7781"
 
 
 def test_markers_signs_and_inferred_signs():
     page = [
         (40, 800, "Period 01/12/2026 - 31/12/2026"),
-        (60, 780, "SALDO AWAL"), (400, 780, "1,000.00"),
-        (40, 760, "02/12"), (100, 760, "WARUNG"), (300, 760, "50.00 DB"), (400, 760, "950.00"),
-        (40, 745, "03/12"), (100, 745, "GAJI"), (300, 745, "500.00"), (330, 745, "CR"), (400, 745, "1,450.00"),
-        (40, 730, "04/12"), (100, 730, "TOKO"), (300, 730, "25.00"), (400, 730, "1,425.00"),
-        (40, 715, "05/12"), (100, 715, "BUNGA"), (300, 715, "1.25"), (400, 715, "1,426.25"),
+        (60, 780, "OPENING BALANCE"), (400, 780, "1,000.00"),
+        (40, 760, "02/12"), (100, 760, "GROCER"), (300, 760, "50.00 DB"), (400, 760, "950.00"),
+        (40, 745, "03/12"), (100, 745, "SALARY"), (300, 745, "500.00"), (330, 745, "CR"), (400, 745, "1,450.00"),
+        (40, 730, "04/12"), (100, 730, "BOOKSHOP"), (300, 730, "25.00"), (400, 730, "1,425.00"),
+        (40, 715, "05/12"), (100, 715, "INTEREST"), (300, 715, "1.25"), (400, 715, "1,426.25"),
         (40, 700, "06/12"), (100, 700, "REFUND (12.00)"), (300, 700, "(12.00)"),
-        (60, 685, "SALDO AKHIR"), (400, 685, "1,426.25"),
+        (60, 685, "CLOSING BALANCE"), (400, 685, "1,426.25"),
     ]
     r = read_pdf_pages(extract(make_pdf([page])))
     assert [str(x.amount) for x in r.rows] == ["-50.00", "500.00", "-25.00", "1.25", "-12.00"]
@@ -104,11 +104,11 @@ def test_chrome_statement_end_to_end(tmp_path, files):
 
 def test_quartz_statement_markers(tmp_path, files):
     with Vault.init(tmp_path / "v.db") as v:
-        rep = v.import_file(files / "pdf" / "statement-quartz.pdf", "tabungan")
+        rep = v.import_file(files / "pdf" / "statement-quartz.pdf", "savings")
         assert rep.added == 5 and rep.skipped == []
-        amounts = [e.amount_text for e in v.entries("tabungan")]
+        amounts = [e.amount_text for e in v.entries("savings")]
         assert amounts == ["-45.10", "2,800.00", "-39.99", "-12.30", "-2.50"]
-        assert reconcile(v, "tabungan").chains[0].breaks == []
+        assert reconcile(v, "savings").chains[0].breaks == []
         cafe = v.search("cafe")[0]
         assert cafe.description == "CAFE LUNA CARD 4421" and cafe.receipt()["lines"] == "8-9"
 
