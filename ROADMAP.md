@@ -22,7 +22,8 @@ for a private key or seed phrase.
 
 Holders of the $MEMVO coin on Robinhood Chain vote on which item from the
 Later list ships next. The vote runs on
-[memvo.pro/vote](https://memvo.pro/vote). No vote is open yet.
+[memvo.pro/vote](https://memvo.pro/vote). The first one is
+[2026-12-a](https://memvo.pro/api/vote/2026-12-a.json).
 
 - The option with the most weight when a vote closes becomes the next
   milestone, after the one in progress.
