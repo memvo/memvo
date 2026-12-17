@@ -162,6 +162,11 @@ the statement's ledger balance is remembered for `reconcile --expect statement`.
 Overlapping downloads are matched on `FITID`. Files that are not UTF-8 are read
 as Windows-1252.
 
+No OFX download from your bank? If an
+[ofxstatement](https://github.com/kedder/ofxstatement) plugin exists for it,
+convert the bank's own export to OFX and import that:
+[docs/ofxstatement.md](docs/ofxstatement.md).
+
 Text-based PDF statements are read with the standard library: no PDF
 package is installed. A row is a printed line that starts with a date and
 ends with amounts. Which amount is the debit, credit or balance comes from
