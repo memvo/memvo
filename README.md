@@ -320,6 +320,10 @@ Then turn on `mcp/memvo` under Integrations in a chat ([notes](docs/mcp.md#lm-st
 To use Memvo's tools with a hosted model through [Moth](https://docs.runmoth.ai),
 see [docs/moth.md](docs/moth.md). Rows the model looks up leave your machine.
 
+Memvo is listed on Glama:
+
+[![Memvo MCP server on Glama](https://glama.ai/mcp/servers/memvo/memvo/badges/score.svg)](https://glama.ai/mcp/servers/memvo/memvo)
+
 Tools: `memvo_search`, `memvo_get_entry`, `memvo_accounts`, `memvo_periods`,
 `memvo_audit`, `memvo_reconcile`, `memvo_stats`.
 
