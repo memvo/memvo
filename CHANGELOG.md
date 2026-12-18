@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Docs: one-click install for LM Studio, tested with LM Studio 0.4.31.
+
 - Docs: [docs/ofxstatement.md](docs/ofxstatement.md), how to import from any
   bank that has an ofxstatement plugin, tested with ofxstatement 0.9.4.
 

@@ -37,3 +37,25 @@ page.
 
 The server's `instructions` ask the agent to cite the receipt before stating
 an amount, and to say so when nothing matches instead of estimating.
+
+## LM Studio
+
+LM Studio 0.3.17 and later can run MCP servers. The README button opens
+`lmstudio://add_mcp` with this entry, base64-encoded:
+
+```json
+{ "command": "memvo", "args": ["mcp"] }
+```
+
+LM Studio shows the entry and asks before adding it to its `mcp.json`. In a
+chat, open Integrations and turn on `mcp/memvo`. LM Studio asks before each
+tool call unless you tell it to always allow one.
+
+Tested on macOS with LM Studio 0.4.31, Qwen3 4B and the `memvo demo` vault,
+with `memvo` installed in `~/.local/bin`: asked for October rent, the model
+called `memvo_search` and answered 1,450.00 with `checking.csv`, line 6.
+
+If LM Studio cannot start the server, check that it can find `memvo`: run
+`which memvo` in a terminal and put that full path in `command`. Small
+models may skip the tool and guess. The answer should show a receipt; treat
+one without a source line as unchecked.

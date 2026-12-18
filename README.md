@@ -311,6 +311,12 @@ MCP client:
 }
 ```
 
+In LM Studio (0.3.17 or later), the button below adds the same entry:
+
+[![Add MCP Server memvo to LM Studio](https://files.lmstudio.ai/deeplink/mcp-install-light.svg)](https://lmstudio.ai/install-mcp?name=memvo&config=eyJjb21tYW5kIjoibWVtdm8iLCJhcmdzIjpbIm1jcCJdfQ%3D%3D)
+
+Then turn on `mcp/memvo` under Integrations in a chat ([notes](docs/mcp.md#lm-studio)).
+
 Tools: `memvo_search`, `memvo_get_entry`, `memvo_accounts`, `memvo_periods`,
 `memvo_audit`, `memvo_reconcile`, `memvo_stats`.
 
