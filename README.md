@@ -317,6 +317,9 @@ In LM Studio (0.3.17 or later), the button below adds the same entry:
 
 Then turn on `mcp/memvo` under Integrations in a chat ([notes](docs/mcp.md#lm-studio)).
 
+To use Memvo's tools with a hosted model through [Moth](https://docs.runmoth.ai),
+see [docs/moth.md](docs/moth.md). Rows the model looks up leave your machine.
+
 Tools: `memvo_search`, `memvo_get_entry`, `memvo_accounts`, `memvo_periods`,
 `memvo_audit`, `memvo_reconcile`, `memvo_stats`.
 

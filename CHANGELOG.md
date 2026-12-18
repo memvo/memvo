@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Docs: [docs/moth.md](docs/moth.md), Memvo's tools with Moth models, tested
+  with deepseek-v4.1-flash.
+
 - Docs: one-click install for LM Studio, tested with LM Studio 0.4.31.
 
 - Docs: [docs/ofxstatement.md](docs/ofxstatement.md), how to import from any
