@@ -4,6 +4,9 @@
 
 - Docs: [docs/payouts.md](docs/payouts.md), how to keep payouts in stock tokens
   on Robinhood Chain and check them against the balance.
+- Docs: [docs/signatures.md](docs/signatures.md) and two scripts in `examples/`
+  that check a Minisign 2 file signature and an Aptos transfer with Memvo's
+  SLH-DSA code.
 
 ## 0.3.1a1 (2026-12-19)
 
