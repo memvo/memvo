@@ -64,7 +64,9 @@ $ memvo reconcile --account usdx --expect 1000.009999
 as of latest: entries add up to 1,000.009999, expected 1,000.009999, difference 0.00
 ```
 
-Read the balance off the explorer. A difference means the files do not cover
+Read the balance off the explorer. For a stock token, use `balanceOf`: the
+quantity on the address page includes a multiplier ([payouts.md](payouts.md)).
+A difference means the files do not cover
 the whole history. `1.234` is read as one thousand two hundred thirty-four,
 as in a European statement; write `1.2340` for a balance with three decimals.
 

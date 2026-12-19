@@ -206,7 +206,8 @@ memvo import token-transfers.csv --account usdc --token 0x...    # imports one o
 
 Amounts keep all 18 decimals. Coins paid out by a contract (internal
 transactions) are not read yet. The steps, and what is left out:
-[docs/wallet.md](docs/wallet.md).
+[docs/wallet.md](docs/wallet.md). Paid in stock tokens on Robinhood Chain?
+There is a guide for that: [docs/payouts.md](docs/payouts.md).
 
 ### Audit
 
