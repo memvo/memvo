@@ -9,6 +9,7 @@ can quote the source line instead of paraphrasing.
 from __future__ import annotations
 
 import json
+import re
 import sys
 from decimal import Decimal
 from pathlib import Path
@@ -18,7 +19,7 @@ from . import __version__
 from .audit import audit
 from .money import AmountError, parse_amount, units
 from .reconcile import reconcile
-from .vault import Vault
+from .vault import Vault, VaultError
 
 PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 
@@ -28,83 +29,125 @@ INSTRUCTIONS = (
     "(source file and line). If nothing matches, say so; do not estimate."
 )
 
-_DATE = {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}$"}
+_READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+
+
+def _date(description: str) -> dict[str, str]:
+    return {"type": "string", "pattern": r"^\d{4}-\d{2}-\d{2}$", "description": description}
+
+
+def _tool(name: str, title: str, description: str, required: tuple[str, ...] = (), **properties) -> dict[str, Any]:
+    schema: dict[str, Any] = {"type": "object", "properties": properties, "additionalProperties": False}
+    if required:
+        schema["required"] = list(required)
+    return {"name": name, "title": title, "description": description, "inputSchema": schema,
+            "annotations": {"title": title, **_READ_ONLY}}
+
 
 TOOLS: list[dict[str, Any]] = [
-    {
-        "name": "memvo_search",
-        "description": "Full-text search over stored transactions. Each hit includes a receipt with the "
-        "source file, line range, file SHA-256 and the raw line. Empty query lists the latest entries.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "query": {"type": "string"},
-                "account": {"type": "string"},
-                "period": {"type": "string", "pattern": r"^\d{4}-\d{2}$", "description": "YYYY-MM"},
-                "since": _DATE,
-                "until": _DATE,
-                "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 10},
-            },
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "memvo_get_entry",
-        "description": "Fetch one entry by id with its receipt.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"id": {"type": "string"}},
-            "required": ["id"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "memvo_accounts",
-        "description": "List accounts with entry counts, net total and date range.",
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
-        "name": "memvo_periods",
-        "description": "Money in and out per account per month.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {"account": {"type": "string"}},
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "memvo_audit",
-        "description": "Re-hash every source file and compare each stored row with the file on disk. "
-        "Also lists likely duplicates across overlapping exports.",
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
-    {
-        "name": "memvo_reconcile",
-        "description": "Check running balances in the account's statements, and optionally compare the sum "
-        "of entries with an expected balance.",
-        "inputSchema": {
-            "type": "object",
-            "properties": {
-                "account": {"type": "string"},
-                "expected": {"type": "string", "description": "e.g. \"4131.82\" or \"1.955.000,00\", "
-                             "or \"statement\" for the newest imported OFX ledger balance"},
-                "as_of": _DATE,
-                "opening": {"type": "string"},
-            },
-            "required": ["account"],
-            "additionalProperties": False,
-        },
-    },
-    {
-        "name": "memvo_stats",
-        "description": "Vault summary: path, counts and date range.",
-        "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False},
-    },
+    _tool(
+        "memvo_search", "Search transactions",
+        "Find stored transactions by words, account or date. Use it first for any question about a payment, "
+        "payee, amount or date. For monthly totals use memvo_periods; for one known id use memvo_get_entry. "
+        "Words match from their start, in the raw line, description and counterparty. Entries with all the "
+        "words come first; if none has them all, entries with any of them are returned. Best match first, or "
+        "newest first without a query. There is no paging: narrow the dates if you reach the limit. Each entry "
+        "has its id, date, signed amount (negative is money out) and a receipt with the source file, line "
+        "range, file SHA-256 and raw line. Read-only.",
+        query={"type": "string", "description": "Words to look for, e.g. \"rent\". Leave out to list the latest "
+               "entries. An amount matches only as the file writes it, e.g. \"1450.00\"."},
+        account={"type": "string", "description": "Exact account name from memvo_accounts. Default: all accounts."},
+        period={"type": "string", "pattern": r"^\d{4}-\d{2}$", "description": "One month, YYYY-MM."},
+        since=_date("First day to include, YYYY-MM-DD."),
+        until=_date("Last day to include, YYYY-MM-DD."),
+        limit={"type": "integer", "minimum": 1, "maximum": 100, "default": 10,
+               "description": "Most entries to return, 1 to 100."},
+    ),
+    _tool(
+        "memvo_get_entry", "Get one transaction",
+        "Fetch one stored transaction by its id, with its receipt: source file, line range, file SHA-256 and "
+        "raw line. Use it to quote or re-check an entry you already have an id for; to find entries, use "
+        "memvo_search. An unknown id is an error. Read-only.",
+        required=("id",),
+        id={"type": "string", "description": "Entry id starting with e_, as returned by memvo_search, "
+            "memvo_reconcile or memvo_audit."},
+    ),
+    _tool(
+        "memvo_accounts", "List accounts",
+        "List every account with its kind, currency, number of entries, net total, and first and last date. Use "
+        "it to get the exact account names other tools take. The net total is the sum of imported entries, not "
+        "the bank balance, unless the import starts at zero; check a balance with memvo_reconcile. Sorted by "
+        "name. Read-only.",
+    ),
+    _tool(
+        "memvo_periods", "Monthly totals",
+        "Add up money in and money out for each account and calendar month. Use it for totals and trends, such "
+        "as spending in a month; use memvo_search for the transactions behind a total. Returns one row per "
+        "account and month with the number of entries, in and out (out is negative), oldest month first. Months "
+        "without entries are left out, and transfers between the user's own accounts count on both sides. "
+        "Read-only.",
+        account={"type": "string", "description": "Exact account name from memvo_accounts. Default: all accounts."},
+    ),
+    _tool(
+        "memvo_audit", "Audit source files",
+        "Check that stored entries still match the files they came from. Re-reads and re-hashes every source "
+        "file, so it can take a while on a large vault. Use it when the user asks whether the records can be "
+        "trusted or a file changed; to check balances, use memvo_reconcile. Returns ok, a status per file (ok, "
+        "changed or missing) with the ids of entries that differ, and possible duplicates across overlapping "
+        "exports, which do not affect ok. It reports problems and repairs nothing. Read-only.",
+    ),
+    _tool(
+        "memvo_reconcile", "Reconcile a balance",
+        "Check one account's balances. Walks the running balance column of each imported statement and lists "
+        "the rows where it breaks, which points to a missing, repeated or misread row. With expected, it also "
+        "compares that balance with opening plus the sum of entries, and returns computed, expected and "
+        "difference. ok is null when there was nothing to check: no balance column and no expected. To check "
+        "that files are unchanged, use memvo_audit. Read-only.",
+        required=("account",),
+        account={"type": "string", "description": "Exact account name from memvo_accounts."},
+        expected={"type": "string", "description": "Balance to compare with, e.g. \"4131.82\" or "
+                  "\"1.955.000,00\", or \"statement\" for the closing balance and date of the newest imported "
+                  "OFX or PDF statement that states one."},
+        as_of=_date("Count entries up to and including this day, YYYY-MM-DD. Needs expected; ignored when it "
+                    "is \"statement\". Default: all entries."),
+        opening={"type": "string", "description": "Balance before the first imported entry, e.g. \"250.00\". "
+                 "Needs expected. Default: 0."},
+    ),
+    _tool(
+        "memvo_stats", "Vault summary",
+        "Summarise the whole vault: its path, the number of accounts, source files and entries, and the first "
+        "and last date. Use it to see whether there is data and which dates it covers. For figures per account "
+        "use memvo_accounts; per month, memvo_periods. Read-only.",
+    ),
 ]
 
 
 class ToolError(Exception):
     pass
+
+
+def _check(args: dict, schema: dict) -> None:
+    """Check arguments against the tool's own schema: a wrong one gets an answer, not an empty result."""
+    props = schema["properties"]
+    missing = [k for k in schema.get("required", []) if k not in args]
+    unknown = [k for k in args if k not in props]
+    if missing or unknown:
+        raise ToolError(f"missing {missing} unknown {unknown}".replace(" []", " none"))
+    for key, value in args.items():
+        rule = props[key]
+        if rule["type"] == "integer":
+            if type(value) is not int or not rule["minimum"] <= value <= rule["maximum"]:
+                raise ToolError(f"{key} must be between {rule['minimum']} and {rule['maximum']}")
+        elif not isinstance(value, str):
+            raise ToolError(f"{key} must be a string")
+        elif "pattern" in rule and not re.fullmatch(rule["pattern"], value):
+            raise ToolError(f"{key} must look like {'YYYY-MM' if key == 'period' else 'YYYY-MM-DD'}")
+
+
+def _check_account(v: Vault, name: str | None) -> None:
+    names = [a["name"] for a in v.accounts()] if name is not None else []
+    if name is not None and name not in names:
+        raise ToolError(f"no account {name!r}; accounts: {', '.join(names) or 'none'}")
 
 
 def _money(value: str | None, name: str) -> int | Decimal | None:
@@ -131,12 +174,9 @@ class Server:
 
     @staticmethod
     def _search(v: Vault, a: dict) -> list[dict]:
-        limit = int(a.get("limit", 10))
-        if not 1 <= limit <= 100:
-            raise ToolError("limit must be between 1 and 100")
         hits = v.search(
             a.get("query", ""), account=a.get("account"), period=a.get("period"),
-            since=a.get("since"), until=a.get("until"), limit=limit,
+            since=a.get("since"), until=a.get("until"), limit=a.get("limit", 10),
         )
         return [e.as_dict() for e in hits]
 
@@ -166,16 +206,14 @@ class Server:
         if handler is None:
             raise KeyError(name)
         tool = next(t for t in TOOLS if t["name"] == name)
-        missing = [k for k in tool["inputSchema"].get("required", []) if k not in args]
-        unknown = [k for k in args if k not in tool["inputSchema"]["properties"]]
         try:
-            if missing or unknown:
-                raise ToolError(f"missing {missing} unknown {unknown}".replace(" []", " none"))
+            _check(args, tool["inputSchema"])
             if not self.vault_path.exists():
                 raise ToolError(f"no vault at {self.vault_path}; run `memvo init` and import a statement")
             with Vault(self.vault_path) as v:
+                _check_account(v, args.get("account"))
                 data = handler(v, args)
-        except ToolError as exc:
+        except (ToolError, VaultError) as exc:
             return {"content": [{"type": "text", "text": str(exc)}], "isError": True}
         text = json.dumps(data, ensure_ascii=False, indent=2)
         result: dict[str, Any] = {"content": [{"type": "text", "text": text}], "isError": False}

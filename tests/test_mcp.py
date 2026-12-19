@@ -42,6 +42,7 @@ def test_search_returns_receipts(server):
     assert not res["isError"] and hits[0]["amount"] == "-1,450.00"
     assert hits[0]["receipt"]["raw"] == "2026-10-20,RENT OCTOBER,-1450.00,4149.81"
     assert res["structuredContent"]["results"] == hits
+    assert call(server, "memvo_search", query="1450.00")[1][0]["id"] == hits[0]["id"]
     _, latest = call(server, "memvo_search", limit=1)
     assert len(latest) == 1
 
@@ -82,6 +83,46 @@ def test_argument_validation(server):
     assert bad["error"]["code"] == -32602
     unknown = rpc(server, "tools/call", {"name": "memvo_delete_everything"})
     assert unknown["error"]["code"] == -32602
+
+
+@pytest.mark.parametrize("tool, args, says", [
+    ("memvo_reconcile", {"account": "nope"}, "no account 'nope'; accounts: cash, checking"),
+    ("memvo_periods", {"account": "nope"}, "no account"),
+    ("memvo_search", {"account": "nope"}, "no account"),
+    ("memvo_search", {"account": ["checking"]}, "account must be a string"),
+    ("memvo_search", {"query": 5}, "query must be a string"),
+    ("memvo_search", {"limit": "many"}, "limit must be between 1 and 100"),
+    ("memvo_search", {"limit": None}, "limit must be between 1 and 100"),
+    ("memvo_search", {"limit": True}, "limit must be between 1 and 100"),
+    ("memvo_search", {"period": "2026-1"}, "period must look like YYYY-MM"),
+    ("memvo_search", {"since": "October"}, "since must look like YYYY-MM-DD"),
+    ("memvo_get_entry", {"id": {}}, "id must be a string"),
+])
+def test_wrong_arguments_are_answered(server, tool, args, says):
+    res, msg = call(server, tool, **args)
+    assert res["isError"] and says in msg
+
+
+def test_reconcile_says_when_nothing_was_checked(server, vault, tmp_path):
+    (tmp_path / "plain.csv").write_text("Date,Description,Amount\n2026-10-05,COFFEE,-3.50\n")
+    vault.import_csv(tmp_path / "plain.csv", "plain")
+    _, rec = call(server, "memvo_reconcile", account="plain")
+    assert rec["ok"] is None and rec["running_balance"] == []
+    _, rec = call(server, "memvo_reconcile", account="plain", expected="0", as_of="2026-01-01")
+    assert rec["ok"] is True and rec["computed"] == "0.00"
+
+
+def test_unreadable_vault_is_answered(server, vault):
+    with vault.db:
+        vault.db.execute("UPDATE meta SET value='99' WHERE key='schema'")
+    res, msg = call(server, "memvo_stats")
+    assert res["isError"] and "newer than this memvo" in msg
+
+
+def test_every_tool_and_parameter_is_described():
+    for tool in TOOLS:
+        assert tool["annotations"]["readOnlyHint"] is True and tool["description"].endswith("Read-only.")
+        assert all(p.get("description") for p in tool["inputSchema"]["properties"].values()), tool["name"]
 
 
 def test_protocol_errors(server):

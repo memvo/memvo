@@ -60,8 +60,11 @@ def test_vault_imports_ofx_and_reconciles_with_statement(vault, files):
 
     rc = reconcile(vault, "checking", use_statement=True)
     assert rc.ok and rc.difference == "0.00" and rc.expected_from == "statement" and rc.as_of == "2026-11-20"
+    vault.import_file(files / "broken.csv", "csv-only")
     with pytest.raises(ValueError, match="states a balance"):
-        reconcile(vault, "nobody", use_statement=True)
+        reconcile(vault, "csv-only", use_statement=True)
+    with pytest.raises(ValueError, match="no account"):
+        reconcile(vault, "nobody")
 
 
 def test_overlapping_ofx_downloads_match_on_fitid(vault, files, tmp_path):

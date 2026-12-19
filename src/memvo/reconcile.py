@@ -54,7 +54,7 @@ class ReconcileReport:
     def as_dict(self) -> dict:
         return {
             "account": self.account,
-            "ok": self.ok,
+            "ok": self.ok if self.chains or self.expected is not None else None,
             "as_of": self.as_of,
             "computed": self.computed,
             "expected": self.expected,
@@ -98,6 +98,8 @@ def reconcile(
 ) -> ReconcileReport:
     """use_statement: take `expected` and `as_of` from the newest imported
     statement that states a ledger balance (OFX <LEDGERBAL>)."""
+    if vault.db.execute("SELECT 1 FROM accounts WHERE name=?", (account,)).fetchone() is None:
+        raise ValueError(f"no account {account!r}")
     source = None
     if use_statement:
         stated = vault.statement_balance(account)
@@ -125,7 +127,7 @@ def reconcile(
         if as_of:
             sql += " AND day <= ?"
             args.append(as_of)
-        computed = total(opening, parse_units(vault.db.execute(sql, args).fetchone()[0]))
+        computed = total(opening, parse_units(vault.db.execute(sql, args).fetchone()[0] or "0"))
         report.computed = fmt(computed)
         report.expected = fmt(expected)
         report.difference = fmt(total(expected, -computed))

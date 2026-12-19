@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- MCP: every tool and parameter now says what it does, what it returns and when
+  to use another tool, and all seven are annotated as read-only.
+- MCP: an account that does not exist is an error that lists the accounts.
+  `memvo_reconcile` used to answer `ok: true` for it, and search and periods
+  came back empty.
+- MCP: a wrong argument type, or a vault from a newer Memvo, gets an error
+  message. Both used to stop the server.
+- Importing a file into a second account is refused with a message. It used to
+  stop with a database error.
+- Reconcile: `memvo reconcile` refuses an unknown account, and `ok` is `null`
+  when there was nothing to check. An `as_of` day before the first entry no
+  longer crashes.
+
 ## 0.3.0a1 (2026-12-19)
 
 - Wallet history: `memvo import` reads the transactions and token-transfers
