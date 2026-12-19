@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.3.1a1 (2026-12-19)
+
 - MCP: every tool and parameter now says what it does, what it returns and when
   to use another tool, and all seven are annotated as read-only.
 - MCP: an account that does not exist is an error that lists the accounts.
