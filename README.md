@@ -115,7 +115,7 @@ publishing, and each file carries a signed provenance attestation that names
 this repository and workflow:
 
 ```bash
-curl -s https://pypi.org/integrity/memvo/0.3.0a1/memvo-0.3.0a1-py3-none-any.whl/provenance
+curl -s https://pypi.org/integrity/memvo/0.3.1a1/memvo-0.3.1a1-py3-none-any.whl/provenance
 ```
 
 ## Use
