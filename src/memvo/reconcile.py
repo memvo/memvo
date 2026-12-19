@@ -12,9 +12,10 @@ Two checks:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from decimal import Decimal
 
-from .money import fmt
-from .vault import Vault
+from .money import fmt, total
+from .vault import Vault, parse_units, units_of
 
 
 @dataclass
@@ -72,9 +73,9 @@ def _chain(rows: list[tuple]) -> tuple[str, list[Break]]:
     def walk(seq):
         out = []
         for prev, cur in zip(seq, seq[1:]):
-            want = prev[3] + cur[2]
+            want = total(prev[3], cur[2])
             if want != cur[3]:
-                out.append(Break(cur[0], cur[1], fmt(want), fmt(cur[3]), fmt(cur[3] - want)))
+                out.append(Break(cur[0], cur[1], fmt(want), fmt(cur[3]), fmt(total(cur[3], -want))))
         return out
 
     forward = walk(rows)
@@ -90,9 +91,9 @@ def reconcile(
     vault: Vault,
     account: str,
     *,
-    expected: int | None = None,
+    expected: int | Decimal | None = None,
     as_of: str | None = None,
-    opening: int = 0,
+    opening: int | Decimal = 0,
     use_statement: bool = False,
 ) -> ReconcileReport:
     """use_statement: take `expected` and `as_of` from the newest imported
@@ -109,25 +110,25 @@ def reconcile(
         if src["account"] != account:
             continue
         rows = vault.db.execute(
-            "SELECT id, day, amount, balance FROM entries WHERE source_id=? AND balance IS NOT NULL "
+            "SELECT id, day, amount, balance, exact FROM entries WHERE source_id=? AND balance IS NOT NULL "
             "ORDER BY page, first_line",
             (src["id"],),
         ).fetchall()
         if len(rows) < 2:
             continue
-        order, breaks = _chain(rows)
+        order, breaks = _chain([(i, d, units_of(a, x), b) for i, d, a, b, x in rows])
         chains.append(ChainResult(src["id"], src["path"], len(rows), order, breaks))
 
     report = ReconcileReport(account, chains)
     if expected is not None:
-        sql, args = "SELECT COALESCE(SUM(amount),0) FROM entries WHERE account=?", [account]
+        sql, args = "SELECT units_sum(amount, exact) FROM entries WHERE account=?", [account]
         if as_of:
             sql += " AND day <= ?"
             args.append(as_of)
-        total = opening + vault.db.execute(sql, args).fetchone()[0]
-        report.computed = fmt(total)
+        computed = total(opening, parse_units(vault.db.execute(sql, args).fetchone()[0]))
+        report.computed = fmt(computed)
         report.expected = fmt(expected)
-        report.difference = fmt(expected - total)
+        report.difference = fmt(total(expected, -computed))
         report.as_of = as_of
         report.expected_from = source or "user"
     return report

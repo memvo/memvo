@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import json
 import sys
+from decimal import Decimal
 from pathlib import Path
 from typing import Any, Callable, TextIO
 
 from . import __version__
 from .audit import audit
-from .money import AmountError, parse_amount, to_scaled
+from .money import AmountError, parse_amount, units
 from .reconcile import reconcile
 from .vault import Vault
 
@@ -106,11 +107,11 @@ class ToolError(Exception):
     pass
 
 
-def _money(value: str | None, name: str) -> int | None:
+def _money(value: str | None, name: str) -> int | Decimal | None:
     if value is None:
         return None
     try:
-        return to_scaled(parse_amount(value))
+        return units(parse_amount(value))
     except AmountError as exc:
         raise ToolError(f"{name}: {exc}") from exc
 
