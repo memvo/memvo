@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from memvo.dates import DateError, parse_date, slash_order
-from memvo.money import AmountError, fmt, from_scaled, parse_amount, to_scaled
+from memvo.money import AmountError, fmt, from_units, parse_amount, to_scaled
 
 
 @pytest.mark.parametrize(
@@ -44,8 +44,8 @@ def test_parse_amount_rejects(text):
 
 def test_scaled_roundtrip():
     assert to_scaled(Decimal("1234.5678")) == 12_345_678
-    assert from_scaled(12_345_678) == Decimal("1234.5678")
-    assert from_scaled(0) == 0
+    assert from_units(12_345_678) == Decimal("1234.5678")
+    assert from_units(0) == 0
     with pytest.raises(AmountError):
         to_scaled(Decimal("0.00001"))
 

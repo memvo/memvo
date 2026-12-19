@@ -1,16 +1,22 @@
 """Amount parsing.
 
 Exports disagree on separators: "1,234.56", "1.234,56", "1 234,56", "(12.50)",
-"-12.50", "12.50-", "EUR 1.500,00". Amounts are kept as Decimal and stored as
-integers scaled by SCALE so that sums are exact.
+"-12.50", "12.50-", "EUR 1.500,00". Amounts are kept as Decimal and counted in
+units of 1/SCALE so that sums are exact. Units are an int for bank amounts; an
+amount with more than four decimals, such as 18 for most on-chain coins, stays
+a Decimal in the same units. Nothing is rounded.
 """
 
 from __future__ import annotations
 
 import re
-from decimal import Decimal, InvalidOperation
+from decimal import Context, Decimal, Inexact, InvalidOperation
 
 SCALE = 10_000
+_SHIFT = 4
+# Wide enough for any 256-bit integer at any token scale. A result that would
+# need rounding raises instead.
+EXACT = Context(prec=400, traps=[Inexact, InvalidOperation])
 
 _CURRENCY = re.compile(r"[A-Za-z$€£¥₹₩₫₱฿]+")
 
@@ -80,10 +86,35 @@ def to_scaled(value: Decimal) -> int:
     return int(scaled)
 
 
-def from_scaled(units: int) -> Decimal:
-    return (Decimal(units) / SCALE).normalize() if units else Decimal(0)
+def units(value: Decimal) -> int | Decimal:
+    """Value to units, exact at any number of decimals."""
+    return _tidy(EXACT.scaleb(value, _SHIFT))
 
 
-def fmt(units: int) -> str:
-    value = Decimal(units) / SCALE
-    return f"{value:,.2f}" if value == value.quantize(Decimal("0.01")) else f"{value.normalize():,}"
+def total(*parts: int | Decimal) -> int | Decimal:
+    acc = Decimal(0)
+    for part in parts:
+        acc = EXACT.add(acc, Decimal(part))
+    return _tidy(acc)
+
+
+def _tidy(value: Decimal) -> int | Decimal:
+    whole = value.to_integral_value()
+    return int(whole) if value == whole else value
+
+
+def from_units(amount: int | Decimal) -> Decimal:
+    return EXACT.scaleb(Decimal(amount), -_SHIFT)
+
+
+def plain(value: Decimal) -> str:
+    """Every digit, no exponent, no trailing zeros."""
+    return f"{EXACT.normalize(value):f}"
+
+
+def fmt(amount: int | Decimal) -> str:
+    value = from_units(amount)
+    cents = EXACT.scaleb(value, 2)
+    if cents == cents.to_integral_value():
+        return f"{value:,.2f}"
+    return f"{EXACT.normalize(value):,f}"

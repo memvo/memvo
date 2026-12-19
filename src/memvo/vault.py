@@ -14,15 +14,17 @@ import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 
 from .importers.csv_rows import read_csv
 from .importers.ofx_rows import looks_like_ofx, read_ofx
 from .importers.pdf_rows import read_pdf_pages
 from .importers.pdf_text import extract, looks_like_pdf
-from .money import fmt, to_scaled
+from .importers.wallet_rows import looks_like_wallet, read_wallet
+from .money import fmt, from_units, plain, to_scaled, total, units
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 _MIGRATIONS = {
     # 1 -> 2: OFX support (bank transaction ids, statement ledger balance)
@@ -33,6 +35,11 @@ _MIGRATIONS = {
     ),
     # 2 -> 3: PDF statements (the page an entry was printed on)
     2: ("ALTER TABLE entries ADD COLUMN page INTEGER",),
+    # 3 -> 4: wallets (amounts finer than 1/10,000, and which asset a file covers)
+    3: (
+        "ALTER TABLE entries ADD COLUMN exact TEXT",
+        "ALTER TABLE sources ADD COLUMN asset TEXT",
+    ),
 }
 
 _SCHEMA = """
@@ -54,6 +61,7 @@ CREATE TABLE IF NOT EXISTS sources (
     imported_at TEXT NOT NULL,
     stated_balance INTEGER,
     stated_as_of TEXT,
+    asset TEXT,
     UNIQUE (sha256, account)
 );
 CREATE TABLE IF NOT EXISTS entries (
@@ -73,7 +81,8 @@ CREATE TABLE IF NOT EXISTS entries (
     balance INTEGER,
     fingerprint TEXT NOT NULL,
     ref TEXT NOT NULL DEFAULT '',
-    page INTEGER
+    page INTEGER,
+    exact TEXT
 );
 CREATE INDEX IF NOT EXISTS entries_account_day ON entries(account, day);
 CREATE INDEX IF NOT EXISTS entries_fingerprint ON entries(fingerprint);
@@ -86,6 +95,40 @@ CREATE TRIGGER IF NOT EXISTS entries_ai AFTER INSERT ON entries BEGIN
     VALUES (new.rowid, new.raw, new.description, new.counterparty);
 END;
 """
+
+
+_INT64 = 2**63 - 1
+
+
+class _UnitsSum:
+    """SQL units_sum(amount, exact): SUM without rounding or 64-bit overflow."""
+
+    def __init__(self) -> None:
+        self.acc: int | Decimal = 0
+
+    def step(self, amount: int | None, exact: str | None) -> None:
+        if amount is not None:
+            self.acc = total(self.acc, units_of(amount, exact))
+
+    def finalize(self) -> str:
+        return str(self.acc)
+
+
+def units_of(amount: int, exact: str | None) -> int | Decimal:
+    return amount if exact is None else units(Decimal(exact))
+
+
+def _columns(amount: int | Decimal) -> tuple[int, str | None]:
+    """The amount column is a 64-bit integer. When it cannot hold the figure it
+    keeps the nearest one for sorting, and `exact` keeps every digit."""
+    if isinstance(amount, int) and abs(amount) <= _INT64:
+        return amount, None
+    near = int(Decimal(amount).to_integral_value())
+    return max(-_INT64, min(_INT64, near)), plain(from_units(amount))
+
+
+def parse_units(text: str) -> int | Decimal:
+    return total(Decimal(text))
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -112,7 +155,7 @@ def _norm(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[^\w\s]", " ", text.lower())).strip()
 
 
-def fingerprint(account: str, day: str, amount: int, description: str, ref: str = "") -> str:
+def fingerprint(account: str, day: str, amount: int | Decimal, description: str, ref: str = "") -> str:
     if ref:
         return sha256_text(f"{account}|ref:{ref}")[:20]
     return sha256_text(f"{account}|{day}|{amount}|{_norm(description)}")[:20]
@@ -138,6 +181,7 @@ class ImportReport:
     statement_balance: str | None = None
     statement_as_of: str | None = None
     statement_opening: str | None = None
+    notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -145,7 +189,7 @@ class Entry:
     id: str
     account: str
     day: str
-    amount: int
+    amount: int | Decimal
     currency: str | None
     description: str
     counterparty: str
@@ -173,7 +217,7 @@ class Entry:
             "source_sha256": self.source_sha256,
             "raw_sha256": self.raw_sha256,
             "raw": self.raw,
-            **({"bank_ref": self.ref} if self.ref else {}),
+            **({"tx_hash" if _TX_HASH.fullmatch(self.ref) else "bank_ref": self.ref} if self.ref else {}),
         }
 
     def as_dict(self) -> dict:
@@ -190,10 +234,22 @@ class Entry:
         }
 
 
+_TX_HASH = re.compile(r"0x[0-9a-f]{64}")
+
 _ENTRY_COLS = (
     "e.id, e.account, e.day, e.amount, e.currency, e.description, e.counterparty, e.balance, "
-    "e.raw, e.raw_sha256, s.path, s.sha256, e.first_line, e.last_line, e.ref, e.page"
+    "e.raw, e.raw_sha256, s.path, s.sha256, e.first_line, e.last_line, e.ref, e.page, e.exact"
 )
+
+
+def _entry(row: tuple) -> Entry:
+    *cols, exact = row
+    cols[3] = units_of(cols[3], exact)
+    return Entry(*cols)
+
+
+# An amount too small for the integer column still has a sign in `exact`.
+_OUT = "(CASE WHEN exact IS NULL THEN amount < 0 ELSE exact LIKE '-%' END)"
 
 
 class VaultError(RuntimeError):
@@ -210,6 +266,7 @@ class Vault:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.path)
         self.db.execute("PRAGMA foreign_keys = ON")
+        self.db.create_aggregate("units_sum", 2, _UnitsSum)
         try:
             self.db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             row = self.db.execute("SELECT value FROM meta WHERE key='schema'").fetchone()
@@ -256,7 +313,7 @@ class Vault:
 
     def accounts(self) -> list[dict]:
         rows = self.db.execute(
-            """SELECT a.name, a.kind, a.currency, COUNT(e.id), COALESCE(SUM(e.amount),0),
+            """SELECT a.name, a.kind, a.currency, COUNT(e.id), units_sum(e.amount, e.exact),
                       MIN(e.day), MAX(e.day)
                FROM accounts a LEFT JOIN entries e ON e.account = a.name
                GROUP BY a.name ORDER BY a.name"""
@@ -264,21 +321,22 @@ class Vault:
         return [
             {
                 "name": r[0], "kind": r[1], "currency": r[2], "entries": r[3],
-                "net": fmt(r[4]), "first": r[5], "last": r[6],
+                "net": fmt(parse_units(r[4])), "first": r[5], "last": r[6],
             }
             for r in rows
         ]
 
     def periods(self, account: str | None = None) -> list[dict]:
-        sql = "SELECT account, period, COUNT(*), SUM(CASE WHEN amount>0 THEN amount ELSE 0 END), " \
-              "SUM(CASE WHEN amount<0 THEN amount ELSE 0 END) FROM entries"
+        sql = "SELECT account, period, COUNT(*), " \
+              f"units_sum(CASE WHEN NOT {_OUT} THEN amount END, exact), " \
+              f"units_sum(CASE WHEN {_OUT} THEN amount END, exact) FROM entries"
         args: tuple = ()
         if account:
             sql += " WHERE account = ?"
             args = (account,)
         sql += " GROUP BY account, period ORDER BY account, period"
         return [
-            {"account": a, "period": p, "entries": n, "in": fmt(i), "out": fmt(o)}
+            {"account": a, "period": p, "entries": n, "in": fmt(parse_units(i)), "out": fmt(parse_units(o))}
             for a, p, n, i, o in self.db.execute(sql, args)
         ]
 
@@ -290,14 +348,18 @@ class Vault:
         path: Path | str,
         account: str,
         *,
-        kind: str = "bank",
+        kind: str | None = None,
         columns: dict[str, str] | None = None,
+        token: str | None = None,
+        currency: str | None = None,
     ) -> ImportReport:
-        """Import a CSV, OFX/QFX or PDF file. The format is decided from the content."""
+        """Import a CSV, OFX/QFX, PDF or block explorer file. The format is
+        decided from the content. `currency` fills in rows that state none."""
         p = Path(path).expanduser().resolve()
         data = p.read_bytes()
         digest = sha256_bytes(data)
-        stated = stated_as_of = opening = None
+        stated = stated_as_of = opening = asset = None
+        notes: tuple[str, ...] = ()
         text = "" if looks_like_pdf(data) else decode_text(data)
         if looks_like_pdf(data):
             fmt_name = "pdf"
@@ -313,13 +375,23 @@ class Vault:
             rows, skipped, cols = ofx.rows, ofx.skipped, {}
             if ofx.ledger_balance is not None:
                 stated, stated_as_of = to_scaled(ofx.ledger_balance), ofx.ledger_as_of.isoformat()
+        elif looks_like_wallet(text):
+            fmt_name = "wallet"
+            if columns:
+                raise ValueError("--map does not apply to a block explorer export; its columns are known")
+            wallet = read_wallet(text, token)
+            rows, skipped, cols = wallet.rows, wallet.skipped, {}
+            asset, notes = wallet.asset or None, tuple(wallet.notes)
         else:
             fmt_name = "csv"
             parsed = read_csv(text, columns)
             rows, skipped, cols = parsed.rows, parsed.skipped, _cols(parsed.columns)
+        if token and fmt_name != "wallet":
+            raise ValueError("--token is for a block explorer's token-transfers export")
 
         with self.db:
-            self.ensure_account(account, kind)
+            self._check_asset(account, asset)
+            self.ensure_account(account, kind or ("wallet" if fmt_name == "wallet" else "bank"))
             existing = self.db.execute(
                 "SELECT id FROM sources WHERE sha256=? AND account=?", (digest, account)
             ).fetchone()
@@ -329,44 +401,53 @@ class Vault:
                 ).fetchone()[0]
                 return ImportReport(
                     existing[0], str(p), digest, account, 0, count, skipped, cols, fmt_name,
-                    fmt(stated) if stated is not None else None, stated_as_of, opening,
+                    fmt(stated) if stated is not None else None, stated_as_of, opening, notes,
                 )
             cur = self.db.execute(
                 "INSERT INTO sources(path, sha256, account, format, rows, skipped, imported_at, "
-                "stated_balance, stated_as_of) VALUES (?,?,?,?,?,?,?,?,?)",
-                (str(p), digest, account, fmt_name, len(rows), len(skipped), _now(), stated, stated_as_of),
+                "stated_balance, stated_as_of, asset) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (str(p), digest, account, fmt_name, len(rows), len(skipped), _now(), stated, stated_as_of, asset),
             )
             source_id = cur.lastrowid
             added = 0
             for row in rows:
-                amount = to_scaled(row.amount)
+                amount = units(row.amount)
+                stored, exact = _columns(amount)
                 day = row.when.isoformat()
                 self.db.execute(
                     "INSERT INTO entries(id, source_id, account, first_line, last_line, raw, raw_sha256, "
-                    "day, period, amount, currency, description, counterparty, balance, fingerprint, ref, page) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "day, period, amount, currency, description, counterparty, balance, fingerprint, ref, page, exact) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         entry_id(digest, row.first_line if row.pos is None else row.pos, row.raw),
                         source_id, account,
                         row.first_line, row.last_line, row.raw, sha256_text(row.raw),
-                        day, day[:7], amount, row.currency, row.description, row.counterparty,
+                        day, day[:7], stored, row.currency or currency, row.description, row.counterparty,
                         to_scaled(row.balance) if row.balance is not None else None,
                         fingerprint(account, day, amount, row.description or row.counterparty, row.ref),
-                        row.ref, row.page,
+                        row.ref, row.page, exact,
                     ),
                 )
                 added += 1
         return ImportReport(
             source_id, str(p), digest, account, added, 0, skipped, cols, fmt_name,
-            fmt(stated) if stated is not None else None, stated_as_of, opening,
+            fmt(stated) if stated is not None else None, stated_as_of, opening, notes,
         )
+
+    def _check_asset(self, account: str, asset: str | None) -> None:
+        """A wallet account holds one asset of one address, so its sum means something."""
+        held = self.db.execute("SELECT DISTINCT asset FROM sources WHERE account=? AND rows > 0", (account,)).fetchall()
+        if (asset or any(h for (h,) in held)) and any(h != asset for (h,) in held):
+            other = next(h for (h,) in held if h != asset)
+            raise VaultError(f"account {account!r} already holds {other or 'a statement'}; "
+                             "use a separate account for each address and token")
 
     def get(self, entry_id_: str) -> Entry | None:
         row = self.db.execute(
             f"SELECT {_ENTRY_COLS} FROM entries e JOIN sources s ON s.id = e.source_id WHERE e.id = ?",
             (entry_id_,),
         ).fetchone()
-        return Entry(*row) if row else None
+        return _entry(row) if row else None
 
     def entries(self, account: str | None = None, *, since: str | None = None, until: str | None = None) -> list[Entry]:
         sql = f"SELECT {_ENTRY_COLS} FROM entries e JOIN sources s ON s.id = e.source_id WHERE 1=1"
@@ -381,7 +462,7 @@ class Vault:
             sql += " AND e.day <= ?"
             args.append(until)
         sql += " ORDER BY e.day, e.source_id, e.page, e.first_line"
-        return [Entry(*r) for r in self.db.execute(sql, args)]
+        return [_entry(r) for r in self.db.execute(sql, args)]
 
     def search(
         self,
@@ -398,7 +479,7 @@ class Vault:
         if not terms:
             sql = (f"SELECT {_ENTRY_COLS} FROM entries e JOIN sources s ON s.id = e.source_id "
                    f"WHERE 1=1{filters} ORDER BY e.day DESC LIMIT ?")
-            return [Entry(*r) for r in self.db.execute(sql, (*args, limit))]
+            return [_entry(r) for r in self.db.execute(sql, (*args, limit))]
         for joiner in (" AND ", " OR "):
             sql = (
                 f"SELECT {_ENTRY_COLS} FROM entries_fts f JOIN entries e ON e.rowid = f.rowid "
@@ -407,7 +488,7 @@ class Vault:
             )
             rows = self.db.execute(sql, (joiner.join(terms), *args, limit)).fetchall()
             if rows or len(terms) == 1:
-                return [Entry(*r) for r in rows]
+                return [_entry(r) for r in rows]
         return []
 
     def sources(self) -> list[dict]:

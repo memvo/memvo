@@ -36,6 +36,10 @@ Nothing else is written. There is no config file, cache, log or telemetry.
   expansion, `eval` or shell call. Bad rows are skipped and reported with
   their line number. `tests/test_robustness.py` feeds the readers random
   input on every CI run.
+- **Text written by strangers.** Anyone can send a token with any name to a
+  public address. Wallet tokens are imported by contract address only, the
+  rest of the file is left out, and control characters are not printed to the
+  terminal (`tests/test_wallet.py`).
 - **Malformed or hostile PDF files.** The PDF reader
   (`src/memvo/importers/pdf_text.py`) only decodes text: it never runs
   JavaScript, opens embedded files or follows links, and object references

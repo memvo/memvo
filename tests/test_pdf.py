@@ -155,6 +155,8 @@ def test_migrates_v2_vault(tmp_path, files):
     with Vault.init(path) as v:
         v.import_file(files / "checking.csv", "checking")
         v.db.execute("ALTER TABLE entries DROP COLUMN page")
+        v.db.execute("ALTER TABLE entries DROP COLUMN exact")
+        v.db.execute("ALTER TABLE sources DROP COLUMN asset")
         v.db.execute("UPDATE meta SET value='2' WHERE key='schema'")
         v.db.commit()
     with Vault(path) as v:
