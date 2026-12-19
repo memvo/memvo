@@ -403,6 +403,11 @@ class Vault:
                     existing[0], str(p), digest, account, 0, count, skipped, cols, fmt_name,
                     fmt(stated) if stated is not None else None, stated_as_of, opening, notes,
                 )
+            other = self.db.execute(
+                "SELECT account FROM sources WHERE sha256=? AND asset IS ? AND rows > 0", (digest, asset)
+            ).fetchone()
+            if other:
+                raise VaultError(f"this file is already imported into account {other[0]!r}")
             cur = self.db.execute(
                 "INSERT INTO sources(path, sha256, account, format, rows, skipped, imported_at, "
                 "stated_balance, stated_as_of, asset) VALUES (?,?,?,?,?,?,?,?,?,?)",

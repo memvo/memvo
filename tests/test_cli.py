@@ -71,7 +71,17 @@ def test_empty_vault_messages(run):
     run("init")
     assert "No accounts yet" in run("accounts")[1]
     assert "No entries yet" in run("periods")[1]
-    assert "Nothing to check" in run("reconcile", "--account", "none")[1]
+    code, _, err = run("reconcile", "--account", "none")
+    assert code == 1 and "no account 'none'" in err
+
+
+def test_one_file_belongs_to_one_account(run, files):
+    run("init")
+    path = str(files / "checking.csv")
+    assert run("import", path, "--account", "checking")[0] == 0
+    code, _, err = run("import", path, "--account", "savings")
+    assert code == 1 and "already imported into account 'checking'" in err
+    assert "savings" not in run("accounts")[1]
 
 
 def test_no_vault(tmp_path, capsys):

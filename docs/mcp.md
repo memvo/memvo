@@ -4,7 +4,9 @@
 message per line). Supported protocol versions: `2025-06-18`, `2025-03-26`,
 `2024-11-05`.
 
-All tools are read-only. Imports stay a manual step on the command line.
+All tools are read-only and annotated that way. Imports stay a manual step on
+the command line. The one write the server can make is to Memvo's own format: a
+vault made by an older version is upgraded when it is opened.
 
 | Tool | Input | Returns |
 |---|---|---|
@@ -13,8 +15,11 @@ All tools are read-only. Imports stay a manual step on the command line.
 | `memvo_accounts` | none | Accounts with entry count, net total and date range. |
 | `memvo_periods` | `account` (optional) | Money in and out per account per month. |
 | `memvo_audit` | none | Per-file status (`ok`, `changed`, `missing`), mismatched rows and likely duplicates. |
-| `memvo_reconcile` | `account` (required), `expected`, `as_of`, `opening` | Running-balance breaks and the difference from an expected balance. `expected: "statement"` uses the newest OFX ledger balance. |
+| `memvo_reconcile` | `account` (required), `expected`, `as_of`, `opening` | Running-balance breaks and the difference from an expected balance. `expected: "statement"` uses the newest OFX or PDF closing balance. `ok` is `null` when there was nothing to check. |
 | `memvo_stats` | none | Vault path, counts and date range. |
+
+An account that does not exist, or an argument of the wrong type or format, is
+an error with a message, not an empty result.
 
 ## Receipts
 
