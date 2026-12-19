@@ -304,6 +304,9 @@ from memvo.pq import slhdsa
 slhdsa.verify(slhdsa.PARAMS["SLH-DSA-SHA2-128s"], message, signature, public_key)
 ```
 
+Two worked examples, a Minisign 2 release and a transfer on the Aptos testnet:
+[docs/signatures.md](docs/signatures.md).
+
 ### Lock, backup and restore
 
 ```bash
