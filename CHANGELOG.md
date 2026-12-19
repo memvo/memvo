@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+## 0.3.0a1 (2026-12-19)
+
+- Wallet history: `memvo import` reads the transactions and token-transfers
+  CSV files of a Blockscout explorer, with the transaction hash in the receipt.
+  Tokens are picked by contract (`--token`), never by symbol. Steps and limits:
+  [docs/wallet.md](docs/wallet.md).
+- Amounts with more than four decimals are kept and added up digit for digit,
+  in every format. They used to be refused.
+- `--currency` on `memvo import`, for files that do not state one.
+- Control characters in statement text are no longer printed to the terminal.
+- Vault schema 4. Older vaults are upgraded when opened, and seals made by
+  earlier versions still verify. An older Memvo cannot open an upgraded vault.
+
 - Docs: [docs/moth.md](docs/moth.md), Memvo's tools with Moth models, tested
   with deepseek-v4.1-flash.
 

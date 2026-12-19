@@ -1,15 +1,14 @@
 # Roadmap
 
 What is planned, in the order it is likely to land. Nothing here is promised
-by a date. Shipped work moves to [CHANGELOG.md](CHANGELOG.md); PDF statements
-shipped in 0.2.0a1. Progress is tracked in the
+by a date. Shipped work moves to [CHANGELOG.md](CHANGELOG.md); wallet
+history shipped in 0.3.0a1. Progress is tracked in the
 [milestones](https://github.com/memvo/memvo/milestones).
 
-## Next: wallet import from a public address ([0.3](https://github.com/memvo/memvo/milestone/2))
+## Next
 
-Read the transaction history of a public on-chain address into an account,
-with the transaction hash as the receipt. Read-only: Memvo will never ask
-for a private key or seed phrase.
+The winner of the first holder vote, which closes on 24 December 2026. See
+[how the order is chosen](#how-the-order-after-03-is-chosen).
 
 ## Later ([1.0](https://github.com/memvo/memvo/milestone/3))
 

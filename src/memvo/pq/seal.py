@@ -27,7 +27,7 @@ CONTEXT = SEAL_FORMAT.encode()
 PARAMS = slhdsa.PARAMS[ALG]
 
 _LEAF_COLS = (
-    "e.id, e.account, e.day, e.amount, e.currency, e.raw_sha256, s.sha256, e.raw"
+    "e.id, e.account, e.day, COALESCE(e.exact, e.amount), e.currency, e.raw_sha256, s.sha256, e.raw"
 )
 
 

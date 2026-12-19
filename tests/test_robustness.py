@@ -12,6 +12,7 @@ import pytest
 
 from memvo.importers.csv_rows import read_csv
 from memvo.importers.ofx_rows import read_ofx
+from memvo.importers.wallet_rows import read_wallet
 
 ODD_VALUES = [
     "2026-13-45", "2026-02-30", "0000-00-00", "31/12/2026", "12/31/26", "9999999-1-1",
@@ -34,7 +35,7 @@ def test_random_text_never_crashes_the_readers(seed):
     rng = random.Random(seed)
     for _ in range(500):
         text = _random_text(rng)
-        for reader in (read_csv, read_ofx):
+        for reader in (read_csv, read_ofx, read_wallet):
             try:
                 reader(text)
             except ValueError:

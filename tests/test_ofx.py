@@ -92,7 +92,9 @@ def test_migrates_v1_vault(tmp_path, files):
         for stmt in ("ALTER TABLE sources DROP COLUMN stated_balance",
                      "ALTER TABLE sources DROP COLUMN stated_as_of",
                      "ALTER TABLE entries DROP COLUMN ref",
-                     "ALTER TABLE entries DROP COLUMN page"):
+                     "ALTER TABLE entries DROP COLUMN page",
+                     "ALTER TABLE entries DROP COLUMN exact",
+                     "ALTER TABLE sources DROP COLUMN asset"):
             v.db.execute(stmt)
         v.db.execute("UPDATE meta SET value='1' WHERE key='schema'")
         v.db.commit()

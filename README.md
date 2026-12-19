@@ -51,8 +51,9 @@ line each answer came from.
 
 > **Status: pre-alpha.** The output below is from `tests/fixtures/checking.csv`. CSV, OFX/QFX and
 > text-based PDF import, search, audit and reconcile work and are tested, agents can read the
-> vault over MCP, and vaults can be sealed and encrypted with post-quantum algorithms.
-> The cryptography has not had an outside audit. On-chain wallet import is not built yet. See [Status](#status).
+> vault over MCP, wallet history can be imported from a block explorer's CSV, and vaults can be
+> sealed and encrypted with post-quantum algorithms. The cryptography has not had an outside
+> audit. See [Status](#status).
 
 **Contents:** [Why](#why) · [Install](#install) · [Use](#use) · [Vault layout](#how-the-vault-is-laid-out) · [Seals and encryption](#seals-and-encryption-post-quantum) · [Agents (MCP)](#agents-mcp) · [Status](#status) · [Development](#development) · [Privacy](#privacy) · [Token](#token)
 
@@ -114,7 +115,7 @@ publishing, and each file carries a signed provenance attestation that names
 this repository and workflow:
 
 ```bash
-curl -s https://pypi.org/integrity/memvo/0.2.3a1/memvo-0.2.3a1-py3-none-any.whl/provenance
+curl -s https://pypi.org/integrity/memvo/0.3.0a1/memvo-0.3.0a1-py3-none-any.whl/provenance
 ```
 
 ## Use
@@ -125,6 +126,7 @@ memvo import export-eu.csv --account savings        # ; separators, 1.234,56 amo
 memvo import export.csv --account broker --kind broker --map amount=Net
 memvo import download.qfx --account card            # OFX/QFX is recognised from the content
 memvo import november.pdf --account savings          # text-based PDF statements
+memvo import transactions.csv --account eth --currency ETH    # wallet history from a block explorer
 
 memvo search rent                       # every hit carries its receipt
 memvo search coffee --period 2026-11
@@ -188,6 +190,24 @@ The receipt of a PDF entry names the page and the printed lines. Encrypted
 PDFs must be saved unprotected first, and scanned PDFs (pictures of text) are
 reported page by page, not read.
 
+### Wallet history
+
+The CSV files a Blockscout explorer offers for a public address are read too:
+its transactions, and its token transfers. You download the file, so Memvo
+stays offline, and it never asks for a private key or seed phrase. The
+receipt adds the transaction hash.
+
+Token symbols can be faked, so a token is picked by its contract:
+
+```bash
+memvo import token-transfers.csv --account usdc                  # lists the tokens in the file
+memvo import token-transfers.csv --account usdc --token 0x...    # imports one of them
+```
+
+Amounts keep all 18 decimals. Coins paid out by a contract (internal
+transactions) are not read yet. The steps, and what is left out:
+[docs/wallet.md](docs/wallet.md).
+
 ### Audit
 
 `memvo audit` re-reads every imported file. If the file hash still matches,
@@ -224,7 +244,8 @@ vault ── accounts ── periods (YYYY-MM) ── entries ── receipt
 - **IDs are deterministic.** An entry id is derived from the file hash, the
   line number and the raw text, so importing the same file twice adds
   nothing.
-- **Amounts are exact.** Stored as integers scaled by 10,000. No floats.
+- **Amounts are exact.** Stored as integers scaled by 10,000. An amount with
+  more than four decimals is stored digit for digit. No floats, no rounding.
 
 ## Seals and encryption (post-quantum)
 
@@ -347,7 +368,7 @@ server tells the client to cite the source line instead of estimating.
 | PDF statement import (text-based) | Live |
 | Post-quantum seals and proofs (SLH-DSA) | Live |
 | Post-quantum encryption: lock, backup (ML-KEM-768 + X25519) | Live |
-| Wallet import from a public address | Planned |
+| Wallet history from a block explorer CSV (Blockscout) | Live |
 
 What comes next, and what will not be built: [ROADMAP.md](ROADMAP.md).
 
