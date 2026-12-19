@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Docs: [docs/payouts.md](docs/payouts.md), how to keep payouts in stock tokens
+  on Robinhood Chain and check them against the balance.
+
 ## 0.3.1a1 (2026-12-19)
 
 - MCP: every tool and parameter now says what it does, what it returns and when

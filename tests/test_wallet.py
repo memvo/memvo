@@ -2,6 +2,7 @@
 
 import json
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -216,3 +217,27 @@ def test_control_characters_do_not_reach_the_terminal(tmp_path, capsys):
     main(["search", "--vault", db])
     out = capsys.readouterr().out
     assert "\x1b" not in out and "\u202e" not in out and "café" in out
+
+
+def test_the_payout_guide_matches_what_the_commands_print(files, tmp_path, capsys, monkeypatch):
+    """docs/payouts.md shows real output for this fixture."""
+    guide = (Path(__file__).parents[1] / "docs" / "payouts.md").read_text(encoding="utf-8")
+    src = tmp_path / "payouts.csv"
+    src.write_bytes((files / "wallet-payouts.csv").read_bytes())
+    monkeypatch.setenv("MEMVO_HOME", str(tmp_path / "home"))
+    main(["init"])
+    capsys.readouterr()
+    aapl, nvda = "0x" + "44" * 20, "0x" + "55" * 20
+    for args in (
+        ["import", str(src), "--account", "aapl"],
+        ["import", str(src), "--account", "aapl", "--token", aapl],
+        ["import", str(src), "--account", "nvda", "--token", nvda],
+        ["search", "0x" + "d4" * 20],
+        ["reconcile", "--account", "aapl", "--expect", "0.001557202606857437"],
+    ):
+        main(args)
+        shown = capsys.readouterr()
+        lines = (shown.out + shown.err).strip().splitlines()
+        assert lines
+        for line in lines:
+            assert line.rstrip() in guide, line
